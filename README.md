@@ -1,6 +1,6 @@
 # HackerPhone + Hacker Band
 
-Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://github.com/valleytechsolutions/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.6 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
+Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.6 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
 
 **Hacker Band development has started in this same repository** for the owner's
 ESP32-C3 Maker Band. The first milestone provides tested portable clock,

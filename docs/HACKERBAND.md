@@ -1,7 +1,7 @@
 # Hacker Band — implementation and hardware status
 
 Hacker Band is the planned watch companion to HackerPhone, developed in
-[valleytechsolutions/HackerPhone](https://github.com/valleytechsolutions/HackerPhone).
+[valleytechsolutions/HackerPhone](https://git.churchofmalware.org/Valleytech/HackerPhone).
 It targets the owner's CircuitMess Maker Band engineering hardware. Manufacturer
 product context: [MakerPhone 2.0](https://circuitmess.com/ca-en/products/makerphone-2-0)
 and [Maker Band](https://circuitmess.com/products/makerband). Product pages do not
