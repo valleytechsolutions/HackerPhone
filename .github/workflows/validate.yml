@@ -9,6 +9,17 @@ permissions:
   contents: read
 
 jobs:
+  web-installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify browser installer safety gates and release image
+        run: node --test tests/web_flasher.test.mjs
+
   native:
     runs-on: ubuntu-latest
     timeout-minutes: 10

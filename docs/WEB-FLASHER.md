@@ -75,7 +75,8 @@ maintainer authenticated to Cloudflare can publish with
 Pinned esptool-js 0.7.0 and spark-md5 3.0.2 are served locally with licenses.
 No private recovery files, captures, tools or `.pio` output are deployed.
 The store page source is `website/shopify/hackerphone-flasher.html`; its navigation
-item is added to the live store's existing menu, preserving other links.
+item is under **Web Flashers → HackerPhone Flasher**, preserving the other links.
+HackerPhone is also the fourth card in the store's Firmware Flashers directory.
 
 On 2026-10-18, 23 safety tests and Chrome desktop/mobile-layout checks passed,
 including disabled install gates, chooser cancellation and unsupported-browser
@@ -84,3 +85,9 @@ including downloading a backup, selecting the saved copy, installing and verifyi
 The new browser-to-physical-device flashing path has **not** been
 hardware-tested; the same application and application-only serial flashing
 procedure were verified earlier. Keep this distinction when describing support.
+
+The production Cloudflare URL and Shopify landing page return HTTP 200. Chrome
+loads all installer assets without JavaScript errors, exposes Web Serial and
+keeps Install disabled before the required checks. The firmware downloaded from
+the live host matches the size and SHA-256 above. Desktop and mobile navigation
+were followed through the published menu; all four directory cards remain present.
