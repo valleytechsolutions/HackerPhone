@@ -75,7 +75,7 @@ Locally flashed application: **1,468,000 bytes**, SHA-256 `b11612833ce314476328d
 5. Speaker/mic/PCM audio route and cellular call states work with a compatible SIM and carrier.
 6. SMS inbox/outbox, actual sending/receiving, contacts and failure/retry UI are tested.
 7. Each Marauder feature in the inventory is ported or has a specific hardware limitation recorded.
-8. Daily power use and complete recovery/distribution checks pass before publishing a web flasher or a daily-use release. The source repository is available for development with its current limitations documented.
+8. Daily power use and complete recovery/distribution checks remain required for a daily-use release. The owner-requested web installer now distributes an explicitly limited engineering preview; see the 2026-10-18 distribution record and `WEB-FLASHER.md` for its checks and untested paths.
 9. Optical IR replay, carrier/polarity verification, range and imported-remote appliance behavior; reception was owner-confirmed.
 
 
@@ -232,7 +232,7 @@ application is retained privately alongside the original recovery files.
 
 GitHub Pages was checked during this update: the repository reports
 `has_pages: false` and its standard Pages URL returns HTTP 404. A HackerPhone
-web flasher has not been published.
+web flasher had not yet been published at that point. See the 2026-10-18 update below.
 
 All six home-screen framebuffers were inspected on the final image. LTE remained
 registered, heap integrity passed, and I2C/display error counts were zero. The
@@ -241,3 +241,18 @@ application is **1,885,856 bytes**, SHA-256
 The matching-chip/recovery check and application-only write at `0x10000` passed;
 the flashing tool verified the write. Private recovery files and unplug history
 remain excluded from Git. VTS Red was restored after the six-theme visual check.
+
+## Web distribution — 2026-10-18
+
+The existing hardware-tested 0.6 battery/themes application is packaged in a
+static browser installer. Its 23 automated safety tests pass, including blocked
+wrong-chip/layout/security states, failed or unsaved backups, corrupt images,
+device changes, write/read-back errors and concurrent install requests. Chrome
+desktop and narrow-layout checks pass without JavaScript errors; cancellation
+and unsupported-browser states leave installation disabled.
+
+Only `web/` is deployed through GitHub Pages. The Shopify page and navigation tab
+link to the full installer for USB access. The published application is the same
+1,885,856-byte image and SHA-256 recorded above. The browser serial path itself
+has not yet been tested against the physical sample. Daily power validation,
+complete recovery drills, SMS inbox and live band pairing remain unfinished.
