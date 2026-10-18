@@ -251,7 +251,7 @@ device changes, write/read-back errors and concurrent install requests. Chrome
 desktop and narrow-layout checks pass without JavaScript errors; cancellation
 and unsupported-browser states leave installation disabled.
 
-Only `web/` is deployed through GitHub Pages. The Shopify page and navigation tab
+Only `web/` is deployed through Cloudflare Pages. The Shopify page and navigation tab
 link to the full installer for USB access. The published application is the same
 1,885,856-byte image and SHA-256 recorded above. The browser serial path itself
 has not yet been tested against the physical sample. Daily power validation,

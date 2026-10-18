@@ -1,7 +1,7 @@
 # HackerPhone web flasher
 
 Open the [Valleytech HackerPhone Flasher page](https://valleytechsolutions.tech/pages/hackerphone-flasher)
-or the [USB installer](https://valleytechsolutions.github.io/HackerPhone/).
+or the [USB installer](https://valleytech-hackerphone.pages.dev/).
 Use desktop Chrome or Edge, HTTPS and a USB data cable. The store page opens the
 installer in a separate tab so USB access does not depend on an embedded frame.
 
@@ -66,7 +66,12 @@ wrong-device/profile/security gates, missing/corrupt backups, image corruption,
 device swaps/disconnects, concurrency, write failures and read-back failures.
 It also checks the published application's SHA-256 and the bundled S3 stub.
 
-`web/` is the only directory uploaded by `.github/workflows/flasher.yml`.
+`web/` is the only directory deployed to Cloudflare Pages, in the existing
+Valleytech account's `valleytech-hackerphone` Direct Upload project. GitHub Actions
+is disabled at the account level, so GitHub Pages is not the live host.
+Before deploying, run the Node tests above and verify the release digest. A
+maintainer authenticated to Cloudflare can publish with
+`wrangler pages deploy web --project-name valleytech-hackerphone --branch main`.
 Pinned esptool-js 0.7.0 and spark-md5 3.0.2 are served locally with licenses.
 No private recovery files, captures, tools or `.pio` output are deployed.
 The store page source is `website/shopify/hackerphone-flasher.html`; its navigation
@@ -74,6 +79,8 @@ item is added to the live store's existing menu, preserving other links.
 
 On 2026-10-18, 23 safety tests and Chrome desktop/mobile-layout checks passed,
 including disabled install gates, chooser cancellation and unsupported-browser
-handling. The new browser-to-physical-device flashing path has **not** been
+handling. The entire browser flow also passed against a synthetic serial loader,
+including downloading a backup, selecting the saved copy, installing and verifying.
+The new browser-to-physical-device flashing path has **not** been
 hardware-tested; the same application and application-only serial flashing
 procedure were verified earlier. Keep this distinction when describing support.
