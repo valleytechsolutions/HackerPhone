@@ -41,6 +41,7 @@ existing 16 kHz sample-specific PCM settings remain unchanged.
 
 An `ATD` acknowledgement is not a connected call. CLCC alerting and active states,
 audio-transfer health, and an actual speech test are separate acceptance checks.
+The owner confirmed speech in both directions on the tested 0.7 call.
 See [cellular setup](CELLULAR.md) and [measured validation](VALIDATION.md).
 
 ## Security navigation

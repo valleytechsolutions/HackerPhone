@@ -264,8 +264,9 @@ complete recovery drills, SMS inbox and live band pairing remain unfinished.
   configuration intact. An initial bounded outgoing attempt stayed dialing.
   After a modem restart and the firmware update, an owner-authorized call to
   the owner's other phone reached CLCC alerting and active states. The bridge
-  transferred 3,361 frames with zero I2S errors before the call ended. This
-  confirms call setup and transfers, not a new two-way listening acceptance.
+  transferred 3,361 frames with zero I2S errors before the call ended. The owner
+  subsequently confirmed: **"Speech works both ways."** Two-way speech on this
+  0.7 test call is therefore confirmed, alongside call setup and transfers.
   The restart and code changes were not isolated in an A/B hardware test.
 - Call requests queue behind background status polls; native transcripts cover
   cancellation, single dispatch, answering, hang-up and timeout recovery. Failed
