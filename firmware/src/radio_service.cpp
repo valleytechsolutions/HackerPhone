@@ -1,6 +1,7 @@
 #include "radio_service.h"
 #include "storage_service.h"
 #include "attack_service.h"
+#include "csi_service.h"
 #include <Arduino.h>
 // Arduino 3.3.12 releases controller RAM before setup unless this registration
 // header is linked. NimBLE-Arduino 2.3.6 predates that framework mechanism.
@@ -99,11 +100,11 @@ bool radioPrepare(bool withBle){
   return !withBle||scan!=nullptr;
 }
 bool radioStart(){
-  if(radioRunning)return true;if(!radioPrepare())return false;
+  if(radioRunning)return true;if(!radioPrepare(radioMode!=RadioMode::Wifi))return false;
   if(esp_wifi_set_channel(radioChannel,WIFI_SECOND_CHAN_NONE)!=ESP_OK||esp_wifi_set_promiscuous(true)!=ESP_OK)return false;
   phaseAt=hopAt=millis();radioBle=false;radioRunning=true;accepting=true;return true;
 }
-void radioStop(){accepting=false;++generation;if(scan)scan->stop();if(wifiReady)esp_wifi_set_promiscuous(false);radioRunning=false;
+void radioStop(){csiStop();accepting=false;++generation;if(scan)scan->stop();if(wifiReady)esp_wifi_set_promiscuous(false);radioRunning=false;
   if(readyQueue){uint8_t i;while(xQueueReceive(readyQueue,&i,0)==pdTRUE)xQueueSend(freeQueue,&i,0);}}
 void radioSetMode(RadioMode mode){bool running=radioRunning;radioStop();radioMode=mode;recon.selected=-1;if(running)radioStart();}
 void radioSetBleActive(bool active){bool running=radioRunning;radioStop();bleActiveScan=active;if(scan)scan->setActiveScan(active);if(running)radioStart();}
@@ -126,7 +127,7 @@ void radioTick(uint32_t now){
   int selected=recon.selected;
   if(selected>=0&&recon.targets[selected].fresh(now)){
     auto& t=recon.targets[selected];
-    if(t.ble){if(!radioBle){esp_wifi_set_promiscuous(false);radioBle=true;}if(!scan->isScanning())scan->start(10000,false,true);return;}
+    if(t.ble){if(!scan&&!radioPrepare(true))return;if(!radioBle){esp_wifi_set_promiscuous(false);radioBle=true;}if(!scan->isScanning())scan->start(10000,false,true);return;}
     if(radioBle){scan->stop();radioBle=false;}
     if(t.channel>=1&&t.channel<=11){radioChannel=t.channel;esp_wifi_set_channel(radioChannel,WIFI_SECOND_CHAN_NONE);esp_wifi_set_promiscuous(true);return;}
   }

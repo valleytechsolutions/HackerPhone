@@ -30,12 +30,19 @@
 #include "upload_service.h"
 #include "cellular_service.h"
 #include "voice_service.h"
+#include "contacts.h"
+#include "security_menu.h"
+#include "csi_service.h"
 
 using namespace hackerphone;
 static mp24::ModemTransport transport;
 static PhoneCore phone(transport);
-enum class Screen {Home,Dial,Messages,Compose,ConfirmSms,Recon,Targets,Hunt,Files,FileView,Settings,Diagnostics,Incoming,Tools,Channels,Alerts,TargetTools,TargetInfo,Gatt,Lab,LabConfirm,Attacks,AttackConfirm,AttackRun,Infrared,IrSignal,Scanners,PacketMonitor,Network,NetEdit,NetReview,NetResults,TrackerConfirm,AttackConfig,SavedLists,TrackerLiveConfirm,TrackerLiveRun,Music,Leds,Playlist,Mission,MacSettings,FileActions,TrashConfirm,Tones,UploadReview,Cellular,CellularPassword};
+enum class Screen {Home,Dial,Messages,Compose,ConfirmSms,Recon,Targets,Hunt,Files,FileView,Settings,Diagnostics,Incoming,Tools,Channels,Alerts,TargetTools,TargetInfo,Gatt,Lab,LabConfirm,Attacks,AttackConfirm,AttackRun,Infrared,IrSignal,Scanners,PacketMonitor,Network,NetEdit,NetReview,NetResults,TrackerConfirm,AttackConfig,SavedLists,TrackerLiveConfirm,TrackerLiveRun,Music,Leds,Playlist,Mission,MacSettings,FileActions,TrashConfirm,Tones,UploadReview,Cellular,CellularPassword,Contacts,ContactView,ContactName,ContactNumber,ContactDelete,Security,SecurityInfo,Csi};
 static Screen screen=Screen::Home;
+static SecurityPage securityPage=SecurityPage::Root;
+static bool securityActive=false;
+static int securitySelection=0;
+static SecurityAction targetShortcut=SecurityAction::Hunt;
 static PowerButton powerButton;
 static bool locked=false,shuttingDown=false,cutRequested=false,modemPowerdown=false;
 static uint32_t shutdownAt=0,volumeAt=0,volumeSaveAt=0;
@@ -58,6 +65,16 @@ static char sessionPath[80]{};
 static bool ready=false;
 static bool smsSubmitted=false;
 static Preferences preferences;
+static ContactBook contacts,contactDraft;
+static uint32_t contactGeneration=0;
+static bool contactsReady=false,contactUpper=true;
+static unsigned contactIndex=0;
+static String contactName,contactNumber;
+struct NvsContacts:ContactStorage {
+  size_t read(unsigned slot,uint8_t* bytes,size_t capacity)override{const char* key=slot?"contacts1":"contacts0";size_t n=preferences.getBytesLength(key);if(n>capacity)return capacity+1;return n?preferences.getBytes(key,bytes,n):0;}
+  bool write(unsigned slot,const uint8_t* bytes,size_t n)override{return preferences.putBytes(slot?"contacts1":"contacts0",bytes,n)==n;}
+};
+static NvsContacts contactStorage;
 static unsigned themeIndex=0;
 static const Theme& theme(){return themes[themeIndex];}
 static unsigned targetFilter=0,detailPage=0,gattIndex=0,eventIndex=0;
@@ -74,12 +91,26 @@ static void setTheme(unsigned index){themeIndex=index%ThemeCount;preferences.put
 static bool targetVisible(const Target& t){return scanMatches(t,ScanProfile(targetFilter));}
 static void cacheVendor(){vendorName[0]=0;auto& t=recon.targets[targetIndex];if(t.used)lookupVendor(t.mac,t.ble,t.addressType,vendorName);}
 static void nextTarget(int step){for(unsigned i=0;i<ReconCore::Capacity;++i){targetIndex=(targetIndex+ReconCore::Capacity+step)%ReconCore::Capacity;if(targetVisible(recon.targets[targetIndex]))break;}recon.pinned=targetVisible(recon.targets[targetIndex])?targetIndex:-1;cacheVendor();}
-static bool startListening(){irStop();trackerLiveStop();attackStop();labStop();networkStop();if(networkStatus().busy)return false;auto g=gattStatus();if(g.busy||g.connected){gattStop();return false;}return radioStart();}
+static bool startListening(){if(phone.state().phonePriority())return false;irStop();trackerLiveStop();attackStop();labStop();networkStop();if(networkStatus().busy)return false;auto g=gattStatus();if(g.busy||g.connected){gattStop();return false;}return radioStart();}
 static void stopTools(){if(logging){session.flush();session.close();logging=false;}missionStop();irStop();trackerLiveStop();attackStop();labStop();networkStop();gattStop();radioStop();captureStop();recon.selected=recon.pinned=-1;}
 static void openInfrared(){stopTools();if(logging){session.flush();session.close();logging=false;}screen=Screen::Infrared;menu=0;}
 
 static const char* simName(){const auto& p=phone.state();if(!p.online)return "MODEM OFFLINE";switch(p.sim){case Sim::Absent:return "NO SIM";case Sim::Ready:return p.registered()?"4G REGISTERED":p.registration==3?"NETWORK DENIED":p.registration==2?"SEARCHING":"NOT REGISTERED";case Sim::PinRequired:return "SIM PIN";case Sim::PukRequired:return "SIM PUK";case Sim::Fault:return "SIM ERROR";default:return "CHECKING SIM";}}
 static void notify(const char* text){notice=text;noticeAt=millis();}
+static void openContacts(){screen=Screen::Contacts;menu=0;}
+static void editContact(bool existing,const String& number=""){
+  if(!contactsReady){notify("Contact storage needs recovery");return;}
+  const Contact* c=existing?contacts.at(contactIndex):nullptr;
+  if(!existing)contactIndex=contacts.count();
+  if(contactIndex>=ContactBook::Capacity){notify("Contact book full (64)");return;}
+  contactName=c?c->name:"";contactNumber=c?c->number:number;contactUpper=true;previousDigit=255;screen=Screen::ContactName;
+}
+static bool commitContact(bool remove=false){
+  if(!contactsReady)return false;contactDraft=contacts;
+  if(remove?!contactDraft.erase(contactIndex):!contactDraft.set(contactIndex,contactName.c_str(),contactNumber.c_str())){notify("Check name and number");return false;}
+  if(!saveContacts(contactStorage,contactDraft,contactGeneration)){notify("Save failed; try again");return false;}
+  contacts=contactDraft;notify(remove?"Contact deleted":"Contact saved");return true;
+}
 static bool startCellHotspot(){auto c=cellularStatus();if(!c.connected||cellularPassword.length()<8||phone.state().phonePriority())return false;stopTools();if(!networkHotspot("HackerPhone-4G",cellularPassword.c_str(),false))return false;cellularShare=true;return true;}
 static uint16_t color(uint32_t c){return mp24::lcd.color565(c>>16,c>>8,c);}
 static void text(int x,int y,const String& s,uint16_t fg=TFT_WHITE){mp24::frame.setTextColor(fg);mp24::frame.drawString(s,x,y,1);}
@@ -93,6 +124,12 @@ static void batteryIndicator(){
   if(cell){unsigned width=(unsigned(b.percent)*8+99)/100;if(width)f.fillRect(146,5,width,5,fg);}
   else if(b.power==BatteryPower::Usb||b.power==BatteryPower::Charging){f.drawLine(150,4,147,8,fg);f.drawLine(147,8,152,6,fg);f.drawLine(152,6,149,10,fg);}
 }
+static void signalIndicator(uint32_t now){
+  int bars=phone.state().signalBars(now);auto& f=mp24::frame;
+  for(int i=0;i<4;++i){int h=3+i*2;f.fillRect(91+i*4,12-h,3,h,bars>i?theme().accent:theme().muted);if(bars<=i)f.fillRect(92+i*4,13-h,1,h-2,theme().bar);}
+  if(bars<0)text(103,4,"?",theme().muted);
+  else if(!phone.state().online||!phone.state().registered()){f.drawLine(91,3,106,12,TFT_ORANGE);}
+}
 static void homeLogo(){
   const uint16_t* pixels=vtsPixels;int width=vtsWidth,height=vtsHeight;
   switch(theme().logo){
@@ -105,10 +142,10 @@ static void homeLogo(){
 }
 static void header(const char* title){auto& f=mp24::frame;auto net=networkStatus();bool tx=attackStatus.active||lab.mode!=LabMode::Off||trackerLive.active;
   const char* state=tx?"TX ACTIVE":net.portal?"PORTAL":net.hotspot?"WiFi AP":net.connecting?"JOINING":net.connected?(net.busy?"NET SCAN":"WiFi STA"):storageStatus.recording?"REC PCAP":radioRunning?(radioBle?(bleActiveScan?"BLE ASK":"BLE RX"):"WiFi RX"):"IDLE";
-  f.fillSprite(theme().background);f.fillRect(0,0,160,15,theme().bar);text(5,4,String(title).substring(0,17));batteryIndicator();text(5,18,simName(),theme().muted);text(102,18,state,tx||storageStatus.recording||net.hotspot?TFT_ORANGE:theme().accent);f.drawFastHLine(0,29,160,0x39e7);}
+  f.fillSprite(theme().background);f.fillRect(0,0,160,15,theme().bar);text(5,4,String(title).substring(0,13));signalIndicator(millis());batteryIndicator();text(5,18,simName(),theme().muted);text(102,18,state,tx||storageStatus.recording||net.hotspot?TFT_ORANGE:theme().accent);f.drawFastHLine(0,29,160,0x39e7);}
 static void footer(const String& help){mp24::frame.fillRect(0,116,160,12,TFT_BLACK);text(3,118,help,theme().muted);}
 static void showResult(Request result){
-  const char* names[]={"Request queued","Modem busy","Insert a SIM first","No cellular network","Invalid input","70-character SMS limit","Text not supported yet"};
+  const char* names[]={"Request queued","Modem busy","Insert a SIM first","No cellular network","Invalid input","70-character SMS limit","Text not supported yet","Modem write failed"};
   if(result==Request::Busy&&phone.state().call!=Call::Idle)notify("Call in progress; B:End");else notify(names[unsigned(result)]);
 }
 static void files(){
@@ -149,7 +186,7 @@ static void saveTargets(uint32_t now){
 static void startRecon(){if(startListening()){screen=Screen::Recon;recon.pinned=-1;targetFilter=0;if(!logging)startLog();}else notify("Radio initialization failed");}
 static void listTargets(){if(!targetVisible(recon.targets[targetIndex]))nextTarget(1);else cacheVendor();}
 static void browse(unsigned filter){targetFilter=filter;recon.selected=-1;listTargets();recon.pinned=targetVisible(recon.targets[targetIndex])?targetIndex:-1;screen=Screen::Targets;}
-static void chooseScanner(unsigned i){if(i>=unsigned(ScanProfile::Count))return;stopTools();radioMode=RadioMode(scanDefinitions[i].radio);if(startListening())browse(i);else notify("Radio unavailable");}
+static void chooseScanner(unsigned i){targetShortcut=SecurityAction::Hunt;if(i>=unsigned(ScanProfile::Count))return;stopTools();radioMode=RadioMode(scanDefinitions[i].radio);if(startListening())browse(i);else notify("Radio unavailable");}
 static uint16_t wifiRates[48]{},bleRates[48]{};
 static uint32_t ratesAt=0,previousWifi=0,previousBle=0;static unsigned rateHead=0;
 static void sampleRates(uint32_t now){uint32_t elapsed=now-ratesAt;if(elapsed<1000)return;ratesAt=now;
@@ -167,6 +204,13 @@ static bool saveGatt(){
   GattRow row;for(unsigned i=0;gattRow(i,row);++i){char line[128];int n=snprintf(line,sizeof(line),"%u,%s,%s,%u\n",row.handle,row.service,row.uuid,row.flags);if(out.write((const uint8_t*)line,n)!=size_t(n)){ok=false;break;}}out.flush();out.close();return ok;
 }
 static void digitInput(uint8_t digit,uint32_t now){
+  if(screen==Screen::ContactNumber){if(contactNumber.length()<21)contactNumber+=char('0'+digit);return;}
+  if(screen==Screen::ContactName){
+    static const char* keys[]={" 0",".,'-1","abc2","def3","ghi4","jkl5","mno6","pqrs7","tuv8","wxyz9"};
+    bool repeat=previousDigit==digit&&uint32_t(now-tapAt)<800&&contactName.length();
+    if(repeat){tapIndex=(tapIndex+1)%strlen(keys[digit]);contactName.remove(contactName.length()-1);}else{if(contactName.length()>=24)return;tapIndex=0;}
+    char c=keys[digit][tapIndex];contactName+=contactUpper?char(toupper(c)):c;previousDigit=digit;tapAt=now;return;
+  }
   if(screen==Screen::NetEdit){
     if(networkField==2){if(networkEdit.length()<15)networkEdit+=char('0'+digit);return;}
     static const char* keys[]={" 0",".,?!1","abc2","def3","ghi4","jkl5","mno6","pqrs7","tuv8","wxyz9"};
@@ -192,11 +236,50 @@ static void key(mp24::Key k,uint32_t now){
 
   if(attackStatus.active&&screen!=Screen::AttackRun)attackStop();
   if(unsigned(k)<=unsigned(mp24::K9)){digitInput(unsigned(k),now);return;}
-  if(k==mp24::C){missionStop();irStop();trackerLiveStop();attackStop();labStop();networkStop();gattStop();screen=Screen::Home;menu=0;recon.selected=recon.pinned=-1;return;}
+  if(k==mp24::C){securityActive=false;stopTools();missionStop();irStop();trackerLiveStop();attackStop();labStop();networkStop();gattStop();screen=Screen::Home;menu=0;recon.selected=recon.pinned=-1;return;}
   bool accept=k==mp24::A||k==mp24::Enter;
-  if(screen==Screen::Home){if(k==mp24::Down||k==mp24::Right)menu=(menu+1)%8;if(k==mp24::Up||k==mp24::Left)menu=(menu+7)%8;if(accept){switch(menu){case 0:screen=Screen::Dial;break;case 1:screen=Screen::Messages;break;case 2:screen=Screen::Tools;menu=0;break;case 3:openInfrared();break;case 4:screen=Screen::Files;irBrowsing=false;if(mp24::cardReady)files();break;case 5:screen=Screen::Settings;menu=0;break;case 6:screen=Screen::Diagnostics;break;case 7:screen=Screen::Music;break;}}return;}
+  if(screen==Screen::Home){if(k==mp24::Down||k==mp24::Right)menu=(menu+1)%9;if(k==mp24::Up||k==mp24::Left)menu=(menu+8)%9;if(accept){switch(menu){case 0:screen=Screen::Dial;break;case 1:openContacts();break;case 2:screen=Screen::Messages;break;case 3:securityActive=true;securityPage=SecurityPage::Root;screen=Screen::Security;menu=0;break;case 4:openInfrared();break;case 5:screen=Screen::Files;irBrowsing=false;if(mp24::cardReady)files();break;case 6:screen=Screen::Settings;menu=0;break;case 7:screen=Screen::Diagnostics;break;case 8:screen=Screen::Music;break;}}return;}
+  if(screen==Screen::Contacts){moveMenu(k,contacts.count()+1);if(accept){if(menu==0)editContact(false);else{contactIndex=unsigned(menu-1);screen=Screen::ContactView;menu=0;}}if(k==mp24::B){screen=Screen::Home;menu=1;}return;}
+  if(screen==Screen::ContactView){moveMenu(k,4);const auto* c=contacts.at(contactIndex);if(!c){openContacts();return;}if(accept){if(menu==0){dialNumber=c->number;screen=Screen::Dial;showResult(phone.dial(dialNumber.c_str(),now));}else if(menu==1){recipient=c->number;message="";previousDigit=255;screen=Screen::Compose;}else if(menu==2)editContact(true);else screen=Screen::ContactDelete;}if(k==mp24::B){screen=Screen::Contacts;menu=int(contactIndex+1);}return;}
+  if(screen==Screen::ContactName){if(accept){String trimmed=contactName;trimmed.trim();if(trimmed.length()){contactName=trimmed;screen=Screen::ContactNumber;}else notify("Enter a contact name");previousDigit=255;}if(k==mp24::B){if(contactName.length())contactName.remove(contactName.length()-1);previousDigit=255;}if(k==mp24::Star){contactUpper=!contactUpper;previousDigit=255;}if(k==mp24::Right||k==mp24::Hash)previousDigit=255;if(k==mp24::D)openContacts();return;}
+  if(screen==Screen::ContactNumber){if(k==mp24::Star&&contactNumber.isEmpty())contactNumber="+";if(k==mp24::B){if(contactNumber.length())contactNumber.remove(contactNumber.length()-1);else screen=Screen::ContactName;}if(accept&&commitContact()){screen=Screen::ContactView;menu=0;}if(k==mp24::D)screen=Screen::ContactName;return;}
+  if(screen==Screen::ContactDelete){if(accept&&commitContact(true))openContacts();if(k==mp24::B){screen=Screen::ContactView;menu=3;}return;}
+  if(screen==Screen::Security){
+    unsigned count=0;const auto* items=securityItems(securityPage,count);moveMenu(k,count);
+    if(k==mp24::B){if(securityPage==SecurityPage::Root){securityActive=false;screen=Screen::Home;menu=3;}else{securityPage=securityParent(securityPage);menu=0;}return;}
+    if(accept){securitySelection=menu;const auto item=items[menu];
+      if(item.action!=SecurityAction::Page&&item.action!=SecurityAction::Limits&&item.action!=SecurityAction::Stop&&phone.state().phonePriority()){notify("Call has priority");return;}
+      switch(item.action){
+        case SecurityAction::Page:securityPage=SecurityPage(item.value);menu=0;break;
+        case SecurityAction::Scan:chooseScanner(item.value);break;
+        case SecurityAction::Radar:startRecon();break;
+        case SecurityAction::Channels:radioSetMode(RadioMode::Wifi);if(startListening())screen=Screen::Channels;break;
+        case SecurityAction::Alerts:screen=Screen::Alerts;eventIndex=0;break;
+        case SecurityAction::Capture:case SecurityAction::Eapol:
+          if(storageStatus.recording){captureStop();notify("Capture saved");}else{radioSetMode(RadioMode::Wifi);notify(startListening()&&captureStart(item.action==SecurityAction::Eapol)?"Capture recording":"Capture needs working SD");}break;
+        case SecurityAction::Attack:pendingAttack=AttackMode(item.value);screen=Screen::AttackConfirm;break;
+        case SecurityAction::Targets:if(item.value){screen=Screen::AttackConfig;menu=0;}else{chooseScanner(1);targetShortcut=SecurityAction::Targets;notify("A:Select AP D:More tools");}break;
+        case SecurityAction::Network:stopTools();screen=Screen::Network;menu=0;break;
+        case SecurityAction::Lists:screen=Screen::SavedLists;menu=0;break;
+        case SecurityAction::LiveSound:screen=Screen::TrackerLiveConfirm;break;
+        case SecurityAction::Sound:case SecurityAction::Replay:case SecurityAction::Gatt:case SecurityAction::Hunt:
+          chooseScanner(item.action==SecurityAction::Sound||item.action==SecurityAction::Replay?9:item.action==SecurityAction::Gatt?4:item.value);targetShortcut=item.action;break;
+        case SecurityAction::Mission:screen=Screen::Mission;menu=0;break;
+        case SecurityAction::Ssids:screen=Screen::Playlist;menu=0;break;
+        case SecurityAction::Mac:screen=Screen::MacSettings;menu=0;break;
+        case SecurityAction::Stop:stopTools();notify("All tools stopped");break;
+        case SecurityAction::Monitor:radioSetMode(RadioMode(item.value));if(startListening()){screen=Screen::PacketMonitor;handshakePage=false;}break;
+        case SecurityAction::Csi:stopTools();if(csiStart(channelLock?channelLock:1))screen=Screen::Csi;else notify("CSI unavailable");break;
+        case SecurityAction::Limits:screen=Screen::SecurityInfo;break;
+        case SecurityAction::Legacy:securityActive=false;screen=Screen::Tools;menu=0;break;
+      }
+    }return;
+  }
+  if(screen==Screen::SecurityInfo){if(k==mp24::B){screen=Screen::Security;menu=securitySelection;}return;}
+  if(screen==Screen::Csi){if(k==mp24::B){stopTools();screen=Screen::Security;menu=securitySelection;}else if(k==mp24::Left||k==mp24::Right){uint8_t ch=radioChannel;ch=k==mp24::Right?ch%11+1:(ch+9)%11+1;stopTools();if(!csiStart(ch))notify("CSI unavailable");}else if(accept)csiMotion.reset();return;}
   if(screen==Screen::Incoming){if(accept)showResult(phone.answer(now));if(k==mp24::B){if(phone.state().call==Call::Idle){screen=Screen::Home;menu=0;}else showResult(phone.hangup(now));}return;}
   if(screen==Screen::Dial){
+    if(k==mp24::D){openContacts();return;}if(k==mp24::Hash){editContact(false,dialNumber);return;}
     if(k==mp24::Star&&dialNumber.isEmpty())dialNumber="+";
     if(k==mp24::B){if(phone.state().call!=Call::Idle)showResult(phone.hangup(now));else if(dialNumber.length())dialNumber.remove(dialNumber.length()-1);else screen=Screen::Home;}
     if(accept)showResult(phone.dial(dialNumber.c_str(),now));return;
@@ -266,7 +349,12 @@ static void key(mp24::Key k,uint32_t now){
   if(screen==Screen::Targets){
     if(k==mp24::Down||k==mp24::Right)nextTarget(1);if(k==mp24::Up||k==mp24::Left)nextTarget(-1);
     if(k==mp24::Hash&&targetVisible(recon.targets[targetIndex])){recon.targets[targetIndex].marked=!recon.targets[targetIndex].marked;notify(recon.targets[targetIndex].marked?"Marked / retained":"Unmarked");}
-    if(targetVisible(recon.targets[targetIndex])){if(accept){recon.selected=targetIndex;screen=Screen::Hunt;}if(k==mp24::D){screen=Screen::TargetTools;menu=0;}}
+    if(targetVisible(recon.targets[targetIndex])){if(accept){auto& t=recon.targets[targetIndex];
+      if(targetShortcut==SecurityAction::Sound)screen=Screen::TrackerConfirm;
+      else if(targetShortcut==SecurityAction::Replay){if(t.fresh(now)&&t.addressType==1&&validLegacyAdvert(t.advert,t.advertSize)){pendingLab=LabMode::BleIdentityReplay;screen=Screen::LabConfirm;}else notify("Needs live random BLE MAC");}
+      else if(targetShortcut==SecurityAction::Gatt){trackerLiveStop();attackStop();labStop();if(t.ble&&t.fresh(now)&&gattConnect(t.mac,t.addressType)){screen=Screen::Gatt;gattIndex=0;}else notify("Choose a live BLE device");}
+      else if(targetShortcut==SecurityAction::Targets){if(attackSelectAp(targetIndex)){screen=Screen::AttackConfig;menu=0;notify("AP selected");}else notify("Choose a live AP");}
+      else{recon.selected=targetIndex;screen=Screen::Hunt;}}if(k==mp24::D){screen=Screen::TargetTools;menu=0;}}
     if(k==mp24::B){screen=Screen::Tools;menu=0;recon.pinned=-1;}return;
   }
   if(screen==Screen::TargetTools){
@@ -328,7 +416,7 @@ static void key(mp24::Key k,uint32_t now){
       case 3:{uint32_t hz=irFrequency();irSetFrequency(hz==36000?38000:hz==38000?40000:hz==40000?56000:36000);break;}
       case 4:notify(irSave()?"Signal saved on SD":irStatus.message);break;
       case 5:irStop();break;
-    }}if(k==mp24::B){irStop();screen=Screen::Home;menu=3;}return;
+    }}if(k==mp24::B){irStop();screen=Screen::Home;menu=4;}return;
   }
   if(screen==Screen::IrSignal){
     if(k==mp24::B){irStop();screen=Screen::Infrared;menu=0;return;}
@@ -367,7 +455,7 @@ static void key(mp24::Key k,uint32_t now){
     if(k==mp24::Left||k==mp24::Right){musicStop();nextMusic=k==mp24::Left?-1:1;}
     if(k==mp24::Hash){musicRepeat(!musicStatus().repeat);preferences.putBool("repeat",musicStatus().repeat);}
     if(k==mp24::Up){musicBrowsing=true;irBrowsing=false;currentPath="/hackerphone/music";if(!SD.exists(currentPath))SD.mkdir(currentPath);filePage=0;files();screen=Screen::Files;}
-    if(k==mp24::B){screen=Screen::Home;menu=7;}return;
+    if(k==mp24::B){screen=Screen::Home;menu=8;}return;
   }
   if(screen==Screen::Leds){moveMenu(k,16);if(accept||k==mp24::Left||k==mp24::Right){
     if(menu==0)ledSettings.pattern=LedPattern((unsigned(ledSettings.pattern)+1)%unsigned(LedPattern::Count));
@@ -412,10 +500,15 @@ static void render(uint32_t now){
   if(locked){f.fillSprite(TFT_BLACK);text(56,42,"LOCKED",theme().accent);text(14,65,"Tap red button to wake");if(volumeAt&&uint32_t(now-volumeAt)<1500)text(45,86,String("Volume ")+musicStatus().volume+"%");mp24::present();return;}
   if(screen==Screen::Home){
     header("HACKERPHONE");homeLogo();
-    static const char* names[]={"Phone","Messages","Security","Infrared","SD files","Settings","Hardware","Music"};
-    for(int row=0,first=menu/6*6;row<6&&first+row<8;++row){int i=first+row;if(i==menu)f.fillRoundRect(2,33+row*13,75,12,2,theme().selection);else f.fillRect(2,33+row*13,75,12,theme().background);text(5,35+row*13,names[i]);}
+    static const char* names[]={"Phone","Contacts","Messages","Security","Infrared","SD files","Settings","Hardware","Music"};
+    for(int row=0,first=menu/6*6;row<6&&first+row<9;++row){int i=first+row;if(i==menu)f.fillRoundRect(2,33+row*13,75,12,2,theme().selection);else f.fillRect(2,33+row*13,75,12,theme().background);text(5,35+row*13,names[i]);}
     footer("A:Open  C:Home");
-  }else if(screen==Screen::Dial){header("PHONE");text(5,35,"Number (* for +)",theme().muted);wrap(5,49,dialNumber,24,2);auto v=voiceStatus();text(5,82,phone.state().call==Call::Idle?"Ready to call":phone.state().call==Call::Active?"Call connected":"Calling...",theme().accent);text(5,97,v.errors?"Voice audio error":v.active?"Voice bridge active":"",v.errors?TFT_ORANGE:theme().muted);footer("A:Call  B:End/erase");}
+  }else if(screen==Screen::Dial){header("PHONE");int found=contacts.find(dialNumber.c_str());text(5,35,found>=0?contacts.at(found)->name:"Number (* for +)",theme().muted);wrap(5,49,dialNumber,24,2);auto v=voiceStatus();text(5,82,phone.state().call==Call::Idle?"Ready to call":phone.state().call==Call::Active?"Call connected":phone.state().call==Call::Ending?"Ending call...":"Calling...",theme().accent);text(5,97,*phone.state().error?String(phone.state().error).substring(0,25):v.errors?"Voice audio error":v.active?"Voice bridge active":"D:Contacts  #:Save number",v.errors?TFT_ORANGE:theme().muted);footer("A:Call  B:End/erase");}
+  else if(screen==Screen::Contacts){header("CONTACTS");int first=menu/6*6;for(int row=0;row<6&&first+row<=int(contacts.count());++row){int i=first+row;if(i==menu)f.fillRoundRect(2,33+row*13,156,12,2,theme().selection);text(5,35+row*13,i?contacts.at(i-1)->name:"+ Add contact",i?TFT_WHITE:theme().accent);}footer(contactsReady?String(contacts.count())+"/64  A:Open B:Back":"Storage needs recovery");}
+  else if(screen==Screen::ContactView){header("CONTACT");const auto* c=contacts.at(contactIndex);if(c){text(5,34,c->name,theme().accent);text(5,48,c->number);static const char* actions[]={"Call","Text message","Edit","Delete"};for(int i=0;i<4;++i){if(i==menu)f.fillRect(2,65+i*12,156,12,theme().selection);text(5,66+i*12,actions[i]);}}footer("A:Choose B:Contacts");}
+  else if(screen==Screen::ContactName){header("CONTACT NAME");wrap(5,38,contactName,24,2);text(5,69,contactUpper?"ABC multi-tap":"abc multi-tap",theme().accent);text(5,86,"*:Case #:Next B:Erase",theme().muted);text(5,101,"24 letters / D:Cancel",theme().muted);footer("A:Number  C:Home");}
+  else if(screen==Screen::ContactNumber){header("CONTACT NUMBER");text(5,36,contactName,theme().accent);wrap(5,52,contactNumber,24,2);text(5,86,"* starts a + number",theme().muted);text(5,101,"D:Name  B:Erase",theme().muted);footer("A:Save contact C:Cancel");}
+  else if(screen==Screen::ContactDelete){header("DELETE CONTACT");const auto* c=contacts.at(contactIndex);if(c){wrap(5,40,c->name,24,2);text(5,70,c->number);}text(5,94,"Remove saved contact?",TFT_ORANGE);footer("A:Delete B:Keep");}
   else if(screen==Screen::Messages){header("NEW MESSAGE");text(5,35,"To (* for +)",theme().muted);wrap(5,49,recipient,24,2);text(5,87,"Write without a SIM.",theme().muted);text(5,99,"Sending needs service.",theme().muted);footer("A:Write  B:Erase");}
   else if(screen==Screen::Compose){header("COMPOSE / MULTI-TAP");wrap(5,35,message);text(122,104,String(message.length())+"/70",theme().muted);footer("A:Review  B:Erase");}
   else if(screen==Screen::ConfirmSms){header("REVIEW SMS");text(5,34,recipient);wrap(5,48,message,24,4);
@@ -444,7 +537,7 @@ static void render(uint32_t now){
         int previous=-1;for(unsigned i=0;i<48;++i){int v=t.history.recent(i,now);if(v==dragon::SignalHistory::Gap){previous=-1;continue;}int y=94-std::clamp(v+100,0,70)*26/70;if(previous>=0)f.drawLine(6+(i-1)*3,previous,6+i*3,y,theme().sweep);previous=y;}
         text(5,99,String(t.peak)+" peak / "+t.signal.direction(),theme().muted);
       }else{text(5,70,macText(t.mac),theme().muted);text(5,82,String(*vendorName?vendorName:addressKind(t.mac,t.ble,t.addressType)).substring(0,25),theme().muted);text(5,95,String(confidence(t.match.confidence))+" / "+t.packets+" frames",theme().muted);}
-    }footer(screen==Screen::Hunt?"Signal only  B:Back":"Up/Dn A:Hunt D:More");
+    }footer(screen==Screen::Hunt?"Signal only  B:Back":(targetShortcut==SecurityAction::Hunt?"Up/Dn A:Hunt D:More":"Up/Dn A:Select D:More"));
   }else if(screen==Screen::Files){header("SD FILE BROWSER");text(5,34,mp24::cardReady?currentPath.substring(0,19)+" p"+String(filePage+1):"SD unavailable");int first=(fileIndex/6)*6;for(int row=0;row<6&&first+row<fileCount;++row){int i=first+row;if(i==fileIndex)f.fillRect(1,47+row*11,158,11,theme().selection);text(4,48+row*11,String(fileDirs[i]?"+ ":"  ")+fileNames[i].substring(0,23));}footer(fileLoading?"Reading directory...":"A:Open #:Tools L/R:Page");}
   else if(screen==Screen::FileView){header("FILE PREVIEW");wrap(5,35,filePreview);footer(String("L/R:Page ")+String(previewOffset/168+1)+" B:Back");}
   else if(screen==Screen::CellularPassword){header("HOTSPOT PASSWORD");text(5,39,"Network",theme().muted);text(5,52,"HackerPhone-4G");text(5,72,"WPA2 password",theme().muted);text(5,85,cellularPassword,theme().accent);footer("A/B:Back  C:Home");}
@@ -462,6 +555,9 @@ static void render(uint32_t now){
     text(5,87,String(m.message).substring(0,25),m.errors?TFT_ORANGE:theme().muted);text(5,101,m.repeat?"#:Repeat on  Up:Browse":"#:Repeat off Up:Browse",theme().muted);footer(m.busy?"A:Pause D:Stop L/R:Skip":"A:Play D:Stop L/R:Skip");}
   else if(screen==Screen::Leds){header("LEDS / NOTIFICATIONS");static const char* patterns[]={"Off","Solid","Breathe","Chase"};String items[16]={String("Pattern: ")+patterns[unsigned(ledSettings.pattern)],String("Brightness: ")+ledSettings.brightness,"Test LEDs / 5 seconds",String("Calls: ")+((ledSettings.notifications&1)?"on":"off"),String("Messages: ")+((ledSettings.notifications&2)?"on":"off"),String("Recon alerts: ")+((ledSettings.notifications&4)?"on":"off"),String("Tool completion: ")+((ledSettings.notifications&8)?"on":"off"),"Toggle all LEDs"};for(unsigned i=0;i<8;++i)items[i+8]=String("LED ")+String(i+1)+((ledSettings.mask&(1u<<i))?": enabled":": disabled");menuRows(items,16);footer("A:Change L/R:Level B:Back");}
   else if(screen==Screen::Settings){header("SETTINGS");String items[]={String("Theme: ")+theme().name,String("Radio: ")+(radioRunning?"running":"paused"),String("Scan: ")+modeName(),String("Channel: ")+(channelLock?String(channelLock):"hop 1-11"),String("CSV log: ")+(logging?"on":"off"),"Retry modem session",String("BLE scan: ")+(bleActiveScan?"active requests":"passive listen"),"Music player","LEDs / notifications","Test audio output","Lock keypad","Ringtones / RTTTL","Cellular / 4G hotspot"};menuRows(items,13);footer("A:Change  B:Back");}
+  else if(screen==Screen::Security){header(securityTitle(securityPage));unsigned count=0;const auto* items=securityItems(securityPage,count);int first=menu/6*6;for(int row=0;row<6&&first+row<int(count);++row){int i=first+row;if(i==menu)f.fillRoundRect(2,33+row*13,156,12,2,theme().selection);text(5,35+row*13,items[i].label);}footer("A:Open B:Back C:Home");}
+  else if(screen==Screen::SecurityInfo){header("CAPABILITIES");text(5,35,"Marauder v1.19.2 mapping",theme().accent);text(5,49,"2.4 GHz WiFi / BLE only");text(5,62,"No GPS fix / no BT Classic");text(5,75,"CSI: channel-change clues");text(5,88,"TX peer effects unverified");text(5,101,"See docs/MARAUDER-SCOPE",theme().muted);footer("B:Back C:Home");}
+  else if(screen==Screen::Csi){header("CSI MOTION");text(5,34,String("CH ")+radioChannel+"  samples "+csiMotion.samples,theme().accent);text(5,48,csiMotion.samples?macText(csiMotion.source):"Waiting for WiFi CSI");bool fresh=csiMotion.fresh(now);text(5,62,!csiActive()?"Stopped":!fresh?"No recent samples":!csiMotion.calibrated?"Calibrating: keep still":csiMotion.score>=20?"Channel change detected":"Baseline / low change",theme().accent);text(5,77,String("Change ")+String(csiMotion.score,1)+"% / drops "+csiDropped());f.drawRect(5,91,150,8,theme().muted);f.fillRect(6,92,std::min(148,int(csiMotion.score*1.48f)),6,theme().accent);text(5,104,"Clue, not person detection",theme().muted);footer("L/R:CH A:Cal B:Stop");}
   else if(screen==Screen::Tools){header("SECURITY TOOLKIT");String items[]={"RSSI radar","WiFi access points","WiFi stations","Probe requests","BLE devices","Channel analyzer","Traffic alerts",String(storageStatus.recording?"Stop & save PCAP":"Record WiFi PCAP"),"Record EAPOL only","WiFi / BLE attacks",String("Scan: ")+modeName(),"Stop all radio tools","Dedicated scanners","Packet / BLE analyzer","Connected network tools","Saved device / SSID lists","Find My live sound sweep","Recon missions","SSID list editor","Radio MAC settings"};menuRows(items,20);footer("Up/Dn A:Open C:Home");}
   else if(screen==Screen::SavedLists){header("SD OBSERVATION LISTS");String items[]={"Save all observations","Save WiFi access points","Save BLE / trackers","Save SSIDs as playlist","Browse / load saved lists","Clear current observations"};menuRows(items,6);footer("A:Open B:Back");}
   else if(screen==Screen::Scanners){header("DEVICE / PROTOCOL SCANS");String items[unsigned(ScanProfile::Count)];for(unsigned i=0;i<unsigned(ScanProfile::Count);++i)items[i]=scanDefinitions[i].name;menuRows(items,unsigned(ScanProfile::Count));footer("A:Scan B:Back");}
@@ -551,7 +647,7 @@ static void render(uint32_t now){
     else{ text(5,35,s?String(s->name).substring(0,25):"No signal selected",theme().accent);text(5,49,s?String(s->count)+" pulses / "+String(s->frequency/1000)+" kHz":"Record or browse SD");text(5,63,irStatus.library?"SD button #"+String(irStatus.record):irStatus.unsaved?"UNSAVED - D saves to SD":"Stored signal");text(5,77,irStatus.state==IrState::Sending?"TRANSMITTING":"A:Send once  D:Save",irStatus.state==IrState::Sending?TFT_ORANGE:theme().muted);}
     wrap(5,91,irStatus.message,25,2);footer(irBusy()?"A/B:Stop C:Home":"L/R:Button B:IR menu");
   }
-  else if(screen==Screen::Incoming){header(phone.state().call==Call::Ringing?"INCOMING CALL":"PHONE CALL");wrap(5,42,phone.state().caller);text(5,80,phone.state().call==Call::Active?"Connected":phone.state().call==Call::Idle?"Call ended":"Ringing",theme().accent);footer("A:Answer B:End");}
+  else if(screen==Screen::Incoming){header(phone.state().call==Call::Ringing?"INCOMING CALL":"PHONE CALL");int found=contacts.find(phone.state().caller);if(found>=0)text(5,35,contacts.at(found)->name,theme().accent);wrap(5,49,phone.state().caller,24,2);text(5,80,phone.state().call==Call::Active?"Connected":phone.state().call==Call::Idle?"Call ended":phone.state().call==Call::Answering?"Answering...":phone.state().call==Call::Ending?"Ending...":"Ringing",theme().accent);text(5,99,String(phone.state().error).substring(0,25),theme().muted);footer("A:Answer B:End");}
   else {header("ENGINEERING BUILD 0.4");text(5,35,String("Keys ")+(mp24::keysReady?"OK":"FAIL")+" / "+mp24::keyEvents);text(5,47,String("SD ")+(mp24::cardReady?"OK":"unavailable"));text(5,59,"Heap "+String(ESP.getFreeHeap()/1024)+"K");text(5,71,"PSRAM "+String(ESP.getFreePsram()/1024)+"K");text(5,83,"Modem "+String(phone.state().online?"OK":"starting/offline"));text(5,95,"WiFi "+String(recon.wifiFrames)+" BLE "+String(recon.bleFrames));footer("C:Home");}
   if(notice.length()&&uint32_t(now-noticeAt)<2500){f.fillRect(0,101,160,14,theme().selection);text(3,104,notice.substring(0,26),TFT_YELLOW);}
   if(volumeAt&&uint32_t(now-volumeAt)<1500){f.fillRoundRect(20,90,120,22,4,TFT_BLACK);text(35,97,String("Volume ")+musicStatus().volume+"%",theme().accent);}
@@ -563,6 +659,13 @@ static void serialCommands(uint32_t now){
   while(Serial.available()){char c=Serial.read();if(c=='\r')continue;if(c!='\n'){if(!overflow&&n+1<sizeof(line))line[n++]=c;else overflow=true;continue;}line[n]=0;n=0;if(overflow){overflow=false;Serial.println("HP_ERROR Command too long");continue;}
     if(shuttingDown){Serial.println("HP_SHUTTING_DOWN");continue;}
     if(!ready&&strcmp(line,"INFO")&&strcmp(line,"DISPLAY")){Serial.println("HP_NOT_READY Use INFO or DISPLAY");continue;}
+    if(!strcmp(line,"CONTACTS")){openContacts();Serial.println("HP_CONTACTS_SCREEN");continue;}
+    if(!strcmp(line,"CONTACTS STATUS")){Serial.printf("HP_CONTACTS ready=%u count=%u capacity=%u generation=%lu\n",contactsReady,contacts.count(),ContactBook::Capacity,(unsigned long)contactGeneration);continue;}
+    if(!strcmp(line,"SIGNAL")){Serial.printf("HP_SIGNAL bars=%d dbm=%d age_ms=%lu\n",phone.state().signalBars(now),phone.state().signalDbm,(unsigned long)(now-phone.state().signalAt));continue;}
+    if(!strncmp(line,"UI KEY ",7)){static const char* names[]={"0","1","2","3","4","5","6","7","8","9","STAR","HASH","UP","DOWN","LEFT","RIGHT","A","B","C","D","ENTER"};static const mp24::Key keys[]={mp24::K0,mp24::K1,mp24::K2,mp24::K3,mp24::K4,mp24::K5,mp24::K6,mp24::K7,mp24::K8,mp24::K9,mp24::Star,mp24::Hash,mp24::Up,mp24::Down,mp24::Left,mp24::Right,mp24::A,mp24::B,mp24::C,mp24::D,mp24::Enter};bool found=false;for(unsigned i=0;i<21;++i)if(!strcmp(line+7,names[i])){key(keys[i],now);found=true;break;}Serial.println(found?"HP_UI_KEY OK":"HP_ERROR UI key");continue;}
+    if(!strcmp(line,"UI STATE")){Serial.printf("HP_UI screen=%u menu=%d page=%u\n",unsigned(screen),menu,unsigned(securityPage));continue;}
+    if(!strcmp(line,"CSI STATUS")){Serial.printf("HP_CSI active=%u samples=%lu calibrated=%u fresh=%u score=%.2f drops=%lu channel=%u\n",csiActive(),(unsigned long)csiMotion.samples,csiMotion.calibrated,csiMotion.fresh(now),csiMotion.score,(unsigned long)csiDropped(),radioChannel);continue;}
+    if(!strcmp(line,"CSI STOP")){csiStop();radioStop();Serial.println("HP_CSI STOPPED");continue;}
     if(!strcmp(line,"BATTERY")){auto b=mp24::batteryStatus(now);Serial.printf("HP_BATTERY ready=%u source=%u mv=%u percent=%d low=%u\n",mp24::batteryReady(),unsigned(b.power),b.millivolts,b.power==BatteryPower::Battery?int(b.percent):-1,b.low);continue;}
     if(!strcmp(line,"BATTERY HISTORY")){for(int age=31;age>=0;--age){mp24::BatterySample b;if(mp24::batteryHistory(age,b))Serial.printf("HP_BATTERY_SAMPLE at=%lu mv=%u inputs=%u valid=%u host=%u charging=%u\n",(unsigned long)b.at,b.railMv,b.inputs,b.valid,b.host,b.charging);}Serial.println("HP_BATTERY_HISTORY_END");continue;}
     if(!strcmp(line,"PHONE STATUS")){const auto& p=phone.state();Serial.printf("HP_PHONE online=%u sim=%u eps=%u cs=%u ps=%u signal=%d known=%u call=%u busy=%u timeouts=%lu malformed=%lu error=%s\n",p.online,unsigned(p.sim),p.registration,p.circuitRegistration,p.packetRegistration,p.signalDbm,p.signalKnown,unsigned(p.call),phone.busy(),(unsigned long)p.timeouts,(unsigned long)p.malformedLines,p.error);continue;}
@@ -584,7 +687,7 @@ static void serialCommands(uint32_t now){
     if(!strcmp(line,"PHONE REPLY")){const auto& d=phone.diagnostic();Serial.printf("HP_PHONE_REPLY outcome=%u truncated=%u command=%s\n",unsigned(d.outcome),d.truncated,d.command);Serial.print(d.reply);Serial.println("HP_PHONE_REPLY_END");continue;}
     if(!strcmp(line,"SD INFO")){Serial.printf("HP_SD ready=%u type=%u card_bytes=%llu\n",mp24::cardReady,mp24::cardReady?SD.cardType():0,mp24::cardReady?(unsigned long long)SD.cardSize():0ull);continue;}
     if(!strncmp(line,"SD LIST ",8)){const char* path=line+8;if(!mp24::cardReady||!(safeSdPath(path)||!strcmp(path,"/"))){Serial.println("HP_ERROR SD path");continue;}File dir=SD.open(path);if(!dir||!dir.isDirectory()){Serial.println("HP_ERROR SD directory");continue;}unsigned count=0;while(count<32){File entry=dir.openNextFile();if(!entry)break;Serial.printf("HP_SD_ENTRY dir=%u bytes=%lu name=%s\n",entry.isDirectory(),(unsigned long)entry.size(),entry.name());entry.close();++count;}dir.close();Serial.println("HP_SD_LIST_END");continue;}
-    if(!strcmp(line,"INFO"))Serial.printf("HP_INFO v0.6.0-dev MP24 160x128 keys=%d events=%lu i2cerr=%lu sd=%d modem=%d sim=%u heap=%u psram=%u wifi=%lu ble=%lu drops=%lu\n",mp24::keysReady,(unsigned long)mp24::keyEvents,(unsigned long)mp24::i2cErrors,mp24::cardReady,phone.state().online,unsigned(phone.state().sim),ESP.getFreeHeap(),ESP.getFreePsram(),(unsigned long)recon.wifiFrames,(unsigned long)recon.bleFrames,(unsigned long)radioDrops);
+    if(!strcmp(line,"INFO"))Serial.printf("HP_INFO v0.7.0-dev MP24 160x128 keys=%d events=%lu i2cerr=%lu sd=%d modem=%d sim=%u heap=%u psram=%u wifi=%lu ble=%lu drops=%lu\n",mp24::keysReady,(unsigned long)mp24::keyEvents,(unsigned long)mp24::i2cErrors,mp24::cardReady,phone.state().online,unsigned(phone.state().sim),ESP.getFreeHeap(),ESP.getFreePsram(),(unsigned long)recon.wifiFrames,(unsigned long)recon.bleFrames,(unsigned long)radioDrops);
     else if(!strcmp(line,"DISPLAY"))Serial.printf("HP_DISPLAY frames=%lu errors=%lu light=%d\n",(unsigned long)mp24::displayFrames,(unsigned long)mp24::displayErrors,mp24::lightReady);
     else if(!strcmp(line,"LIGHT")){mp24::backlight(true);Serial.printf("HP_LIGHT ready=%u\n",mp24::lightReady);}
     else if(!strcmp(line,"HEALTH"))Serial.printf("HP_HEALTH uptime=%lu stack_free=%u heap_ok=%d logging=%d log_bytes=%lu targets=%u\n",(unsigned long)now,unsigned(uxTaskGetStackHighWaterMark(nullptr)),heap_caps_check_integrity_all(false),logging,(unsigned long)(session?session.size():0),unsigned(recon.count(now)));
@@ -633,7 +736,7 @@ static void serialCommands(uint32_t now){
     else if(!strncmp(line,"IR OPEN ",8)){openInfrared();bool ok=irOpen(line+8);screen=Screen::IrSignal;Serial.printf("HP_IR %s %s\n",ok?"LOADED":"FAILED",irStatus.message);}
     else if(!strcmp(line,"IR NEXT")||!strcmp(line,"IR PREV")){bool ok=!strcmp(line,"IR NEXT")?irNext():irPrevious();Serial.printf("HP_IR %s %s\n",ok?"LOADED":"FAILED",irStatus.message);}
     else if(!strncmp(line,"IR FREQ ",8)){char* end;unsigned long hz=strtoul(line+8,&end,10);bool ok=end!=line+8&&!*end&&irSetFrequency(hz);Serial.printf("HP_IR %s\n",ok?"CONFIGURED":"FAILED");}
-    else if(!strcmp(line,"TOOLS")){screen=Screen::Tools;menu=0;}
+    else if(!strcmp(line,"TOOLS")){securityActive=true;securityPage=SecurityPage::Root;screen=Screen::Security;menu=0;Serial.println("HP_SECURITY");}
     else if(!strcmp(line,"SCANNERS")){screen=Screen::Scanners;menu=0;}
     else if(!strcmp(line,"SCANS LIST")){for(unsigned i=0;i<unsigned(ScanProfile::Count);++i)Serial.printf("HP_SCAN %u %s\n",i,scanDefinitions[i].name);Serial.println("HP_SCANS_END");}
     else if(!strncmp(line,"SCAN ",5)){char* end;unsigned long i=strtoul(line+5,&end,10);if(end!=line+5&&!*end&&i<unsigned(ScanProfile::Count)&&!phone.state().phonePriority()){chooseScanner(i);Serial.println("HP_SCAN_SELECTED");}else Serial.println("HP_ERROR scan index");}
@@ -745,6 +848,7 @@ static void serialCommands(uint32_t now){
 }
 void setup(){
   preferences.begin("hackerphone",false);themeIndex=preferences.getUChar("theme",0)%ThemeCount;bleActiveScan=preferences.getBool("bleactive",false);
+  contactsReady=loadContacts(contactStorage,contacts,contactGeneration);
   cellularPassword=preferences.getString("cellpass","");if(cellularPassword.length()<8){const char* alphabet="abcdefghjkmnpqrstuvwxyz23456789";cellularPassword="";for(unsigned i=0;i<12;++i)cellularPassword+=alphabet[esp_random()%strlen(alphabet)];preferences.putString("cellpass",cellularPassword);}
   Serial.setRxBufferSize(2048);Serial.begin(115200);Serial.setTxTimeoutMs(20);Serial.setDebugOutput(true);
   delay(250);Serial.println("HP_STAGE usb");
@@ -752,9 +856,9 @@ void setup(){
   if(!ready){Serial.println("HP_FAIL framebuffer");return;}
   irBegin();ledsStart();tonesBegin();musicBegin(preferences.getUChar("volume",35),preferences.getBool("repeat",false));
   auto& f=mp24::frame;f.fillSprite(TFT_BLACK);f.setSwapBytes(true);f.pushImage((160-bwmWidth)/2,7,bwmWidth,bwmHeight,bwmPixels);text(44,91,"HACKERPHONE");text(19,107,"Engineering preview",theme().muted);mp24::present();
-  storageBegin();mp24::modemBegin();delay(1200);Serial.println("HP_READY MP24 engineering preview 0.6.0-dev");
+  storageBegin();mp24::modemBegin();delay(1200);Serial.println("HP_READY MP24 engineering preview 0.7.0-dev");
 }
-void loop(){if(!ready){serialCommands(millis());delay(10);return;}uint32_t now=millis();mp24::modemPoll(phone,now);serialCommands(now);now=millis();key(mp24::key(now),now);if(!shuttingDown)mp24::batteryTick(now);now=millis();
+void loop(){if(!ready){serialCommands(millis());delay(10);return;}uint32_t now=millis();mp24::modemPoll(phone,now);serialCommands(now);now=millis();key(mp24::key(now),now);if(securityActive&&(screen==Screen::Tools||screen==Screen::Attacks)){screen=Screen::Security;menu=securitySelection;}if(!shuttingDown)mp24::batteryTick(now);now=millis();
   auto pe=powerButton.update(mp24::powerPressed(),now);
   if(!shuttingDown&&pe==PowerEvent::Lock){locked=!locked;mp24::backlight(!locked);}
   if(!shuttingDown&&pe==PowerEvent::Shutdown){shuttingDown=true;shutdownAt=now;fileCancel();locked=false;stopTools();musicStop();nextMusic=0;if(logging){session.flush();session.close();logging=false;}preferences.putUChar("volume",musicStatus().volume);voiceStop();cellularStop();mp24::backlight(true);}
@@ -769,6 +873,6 @@ void loop(){if(!ready){serialCommands(millis());delay(10);return;}uint32_t now=m
   if(wasCapture&&!storageStatus.recording){ledsNotify(3,now);if(toneEnabled&8)tonePreview(3);}wasCapture=storageStatus.recording;
   tonesTick(phone.state(),now,recon.eventCount);voiceTick(phone.state());musicTick();ledsTick(now,locked);fileTick(now);if(!phone.state().phonePriority())browseTick();
   if(cellularShare){auto c=cellularStatus();auto n=networkStatus();if(!c.connected||!n.hotspot){cellularShare=false;networkTether(false);if(n.hotspot)networkStop();}else if(!n.tethered)networkTether(true,c.dns);}
-  radioTick(now);trackerLiveTick(now);labTick(now);attackTick(now);irTick(now);networkTick(now);storageTick(now);saveTargets(now);sampleRates(now);missionTick(now);
+  radioTick(now);csiTick(now);trackerLiveTick(now);labTick(now);attackTick(now);irTick(now);networkTick(now);storageTick(now);saveTargets(now);sampleRates(now);missionTick(now);
   if(uint32_t(now-lastDraw)>=100){lastDraw=now;render(now);}delay(2);
 }

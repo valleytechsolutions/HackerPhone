@@ -60,11 +60,23 @@ Request encodeSms(const char* destination,const char* utf8,SmsPdu& out) {
   return Request::Accepted;
 }
 
-bool PhoneCore::busy() const { return suspended_||active_!=Cmd::None||settling_||initStep_<5; }
+int PhoneState::signalBars(uint32_t now) const {
+  if(!online||sim!=Sim::Ready||!registered())return 0;
+  if(!signalKnown||uint32_t(now-signalAt)>60000)return -1;
+  return signalDbm>=-81?4:signalDbm>=-91?3:signalDbm>=-101?2:signalDbm>=-109?1:0;
+}
+bool PhoneCore::busy() const { return suspended_||active_!=Cmd::None||queued_!=Cmd::None||settling_||initStep_<5; }
+bool PhoneCore::backgroundCommand() const {
+  return active_==Cmd::SimQuery||active_==Cmd::RegQuery||active_==Cmd::Signal||active_==Cmd::Calls;
+}
+Request PhoneCore::callCommand(Cmd kind,const char* text,uint32_t now){
+  if(active_!=Cmd::None){queued_=kind;copy(queuedText_,sizeof(queuedText_),text);return Request::Accepted;}
+  return command(kind,text,now,kind==Cmd::Hangup?5000:30000)?Request::Accepted:Request::TransportError;
+}
 void PhoneCore::error(const char* text){copy(state_.error,sizeof(state_.error),text);}
 void PhoneCore::begin(uint32_t now) {
   auto previousSms=state_.smsOutcome;state_={};state_.smsOutcome=previousSms==Outcome::Pending?Outcome::Uncertain:previousSms;
-  active_=Cmd::None;started_=true;initStep_=0;pollStep_=0;recoverAllowed_=true;
+  active_=queued_=Cmd::None;started_=true;initStep_=0;pollStep_=0;recoverAllowed_=true;
   lineSize_=0;discard_=false;settling_=false;pollAt_=now;tick(now);
 }
 bool PhoneCore::command(Cmd kind,const char* text,uint32_t now,uint32_t timeout) {
@@ -123,8 +135,17 @@ void PhoneCore::tick(uint32_t now) {
     static const char* texts[]={"AT","ATE0","AT+CMEE=2","AT+CLIP=1","AT+CNMI=2,1,0,0,0"};
     command(kinds[initStep_],texts[initStep_],now);return;
   }
+  if(queued_!=Cmd::None){
+    Cmd next=queued_;queued_=Cmd::None;
+    if(state_.call==Call::Idle)return; // A terminal URC cancels the user's queued intent.
+    if(next==Cmd::Dial&&(state_.sim!=Sim::Ready||!state_.registered()||!state_.online)){
+      state_.call=Call::Idle;state_.callOutcome=Outcome::Failed;error("Network lost before dialing");return;
+    }
+    command(next,queuedText_,now,next==Cmd::Hangup?5000:30000);return;
+  }
   if(uint32_t(now-pollAt_)< (state_.call!=Call::Idle?1000u:state_.sim==Sim::Ready?5000u:30000u))return;
-  if(state_.call!=Call::Idle){callSeen_=false;command(Cmd::Calls,"AT+CLCC",now);}
+  if(state_.call==Call::Active&&uint32_t(now-state_.signalAt)>=15000){command(Cmd::Signal,"AT+CSQ",now);}
+  else if(state_.call!=Call::Idle){callSeen_=false;command(Cmd::Calls,"AT+CLCC",now);}
   else if(state_.sim!=Sim::Ready||pollStep_==0){pollStep_=1;command(Cmd::SimQuery,"AT+CPIN?",now);}
   else if(pollStep_==1){pollStep_=2;command(Cmd::RegQuery,"AT+CEREG?",now);}
   else {pollStep_=0;command(Cmd::Signal,"AT+CSQ",now);}
@@ -138,32 +159,40 @@ Request PhoneCore::available() const {
 }
 Request PhoneCore::dial(const char* number,uint32_t now) {
   if(!validNumber(number))return Request::Invalid;
-  Request result=available();if(result!=Request::Accepted)return result;
+  if(suspended_||settling_||initStep_<5||queued_!=Cmd::None||(active_!=Cmd::None&&!backgroundCommand()))return Request::Busy;
+  if(state_.sim!=Sim::Ready)return Request::NoSim;
+  if(!state_.registered()||!state_.online)return Request::NoNetwork;
   if(state_.call!=Call::Idle)return Request::Busy;
   char text[32];snprintf(text,sizeof(text),"ATD%s;",number);
   state_.callOutcome=Outcome::Pending;state_.call=Call::Dialing;error("");
-  command(Cmd::Dial,text,now,30000);return Request::Accepted;
+  copy(state_.caller,sizeof(state_.caller),number);
+  return callCommand(Cmd::Dial,text,now);
 }
 Request PhoneCore::answer(uint32_t now) {
-  if(busy())return Request::Busy;
+  if(suspended_||settling_||initStep_<5||queued_!=Cmd::None||(active_!=Cmd::None&&!backgroundCommand()))return Request::Busy;
   if(state_.call!=Call::Ringing)return Request::Invalid;
-  state_.callOutcome=Outcome::Pending;command(Cmd::Answer,"ATA",now,30000);return Request::Accepted;
+  state_.call=Call::Answering;state_.callOutcome=Outcome::Pending;error("");return callCommand(Cmd::Answer,"ATA",now);
 }
 Request PhoneCore::hangup(uint32_t now) {
-  if(busy())return Request::Busy;
+  if(suspended_||settling_||initStep_<5)return Request::Busy;
   if(state_.call==Call::Idle)return Request::Invalid;
+  if(queued_==Cmd::Hangup||active_==Cmd::Hangup)return Request::Accepted;
+  if(queued_==Cmd::Dial){queued_=Cmd::None;state_.call=Call::Idle;state_.caller[0]=0;state_.callOutcome=Outcome::Accepted;return Request::Accepted;}
+  if(active_!=Cmd::None&&!backgroundCommand()&&active_!=Cmd::Dial&&active_!=Cmd::Answer)return Request::Busy;
+  queued_=Cmd::None;
   state_.call=Call::Ending;state_.callOutcome=Outcome::Pending;
-  command(Cmd::Hangup,"AT+CHUP",now);return Request::Accepted;
+  return callCommand(Cmd::Hangup,"AT+CHUP",now);
 }
 Request PhoneCore::sendSms(const char* number,const char* text,uint32_t now) {
   Request r=available();if(r!=Request::Accepted)return r;
   if(state_.call!=Call::Idle)return Request::Busy;
   r=encodeSms(number,text,pdu_);if(r!=Request::Accepted)return r;
   state_.smsOutcome=Outcome::Pending;smsAck_=false;error("");
-  command(Cmd::SmsMode,"AT+CMGF=0",now);return Request::Accepted;
+  return command(Cmd::SmsMode,"AT+CMGF=0",now)?Request::Accepted:Request::TransportError;
 }
 void PhoneCore::abort(uint32_t now,const char* reason,bool uncertain) {
   Cmd previous=active_;
+  if(queued_!=Cmd::None){queued_=Cmd::None;state_.callOutcome=Outcome::Failed;state_.call=Call::Idle;state_.caller[0]=0;}
   if(previous==Cmd::SmsPrompt){const char escape=27;transport_.write(&escape,1);}
   finish(false,now,reason);
   if(previous==Cmd::Diagnostic)diagnostic_.outcome=Outcome::TimedOut;
@@ -184,11 +213,14 @@ void PhoneCore::finish(bool success,uint32_t now,const char* reason) {
   }
   if(completed==Cmd::Dial||completed==Cmd::Answer||completed==Cmd::Hangup) {
     state_.callOutcome=success?Outcome::Accepted:Outcome::Failed;
-    if(!success||completed==Cmd::Hangup){state_.call=Call::Idle;state_.caller[0]=0;}
+    if(!success||completed==Cmd::Hangup){state_.call=Call::Idle;state_.caller[0]=0;queued_=Cmd::None;}
     // ATA/ATD OK only acknowledges the command; CLCC confirms an active call.
     pollAt_=now-1000u;
   }
-  if(completed==Cmd::Calls&&success&&!callSeen_){state_.call=Call::Idle;state_.caller[0]=0;}
+  if(completed==Cmd::Calls&&success&&!callSeen_&&queued_!=Cmd::Dial){
+    if(state_.call==Call::Dialing||state_.call==Call::Alerting||state_.call==Call::Answering){state_.callOutcome=Outcome::Failed;error("Call ended before connecting");}
+    state_.call=Call::Idle;state_.caller[0]=0;queued_=Cmd::None;
+  }
   if(completed==Cmd::SmsMode) {
     if(success){char cmd[32];snprintf(cmd,sizeof(cmd),"AT+CMGS=%u",pdu_.tpduBytes);command(Cmd::SmsPrompt,cmd,now,10000);}
     else state_.smsOutcome=Outcome::Failed;
@@ -223,10 +255,17 @@ void PhoneCore::line(const char* text,uint32_t now) {
     state_.online=false;state_.sim=Sim::Unknown;state_.registration=state_.circuitRegistration=state_.packetRegistration=0;state_.call=Call::Idle;
     state_.caller[0]=0;settling_=true;settleAt_=now;recoverAllowed_=!strcmp(text,"RDY");return;
   }
-  if(!strcmp(text,"RING")){state_.call=Call::Ringing;return;}
+  if(!strcmp(text,"RING")){
+    if(state_.call==Call::Idle||queued_==Cmd::Dial){queued_=Cmd::None;state_.caller[0]=0;state_.callOutcome=Outcome::None;error("");state_.call=Call::Ringing;}
+    return;
+  }
   if(!strcmp(text,"NO CARRIER")||!strcmp(text,"BUSY")||!strcmp(text,"NO ANSWER")){
+    bool failed=state_.call==Call::Dialing||state_.call==Call::Alerting||state_.call==Call::Answering;
     state_.call=Call::Idle;state_.caller[0]=0;
-    if(active_==Cmd::Dial||active_==Cmd::Answer||active_==Cmd::Hangup)finish(false,now,text);
+    queued_=Cmd::None;
+    if(failed){state_.callOutcome=Outcome::Failed;error(text);}
+    if(active_==Cmd::Hangup)finish(true,now);
+    else if(active_==Cmd::Dial||active_==Cmd::Answer)finish(false,now,text);
     return;
   }
   if(prefix(text,"+CLIP: \"")) {
@@ -254,12 +293,13 @@ void PhoneCore::line(const char* text,uint32_t now) {
       if(first<=10){if(prefix(text,"+CEREG:"))state_.registration=uint8_t(first);else if(prefix(text,"+CGREG:"))state_.packetRegistration=uint8_t(first);else state_.circuitRegistration=uint8_t(first);}
     }return;
   }
-  if(prefix(text,"+CSQ:")){int r=99;if(number(text+5,r)){state_.signalKnown=r<=31;state_.signalDbm=state_.signalKnown?int16_t(-113+2*r):-127;}return;}
+  if(prefix(text,"+CSQ:")){int r=99;state_.signalKnown=number(text+5,r)&&r<=31;state_.signalDbm=state_.signalKnown?int16_t(-113+2*r):-127;state_.signalAt=now;return;}
   if(prefix(text,"+CLCC:")) {
     int id=0,dir=0,status=0,mode=0,multi=0;
     if(sscanf(text+6," %d,%d,%d,%d,%d",&id,&dir,&status,&mode,&multi)==5&&id>0&&mode==0&&status>=0&&status<=5){
       const Call states[]={Call::Active,Call::Held,Call::Dialing,Call::Alerting,Call::Ringing,Call::Ringing};
-      state_.call=states[status];callSeen_=true;
+      if(queued_!=Cmd::Hangup&&queued_!=Cmd::Answer)state_.call=states[status];callSeen_=true;
+      if(status==0)state_.callOutcome=Outcome::Accepted;
       const char* quote=strchr(text,'"');if(quote){const char* end=strchr(quote+1,'"');if(end&&end-quote-1>0&&size_t(end-quote-1)<sizeof(state_.caller)){char caller[24]{};memcpy(caller,quote+1,end-quote-1);if(validNumber(caller))copy(state_.caller,sizeof(state_.caller),caller);}}
     }return;
   }

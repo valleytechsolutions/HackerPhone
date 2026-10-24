@@ -4,9 +4,9 @@
 
 namespace hackerphone {
 enum class Sim : uint8_t { Unknown, Absent, PinRequired, PukRequired, Ready, Fault };
-enum class Call : uint8_t { Idle, Dialing, Alerting, Ringing, Active, Held, Ending };
+enum class Call : uint8_t { Idle, Dialing, Alerting, Ringing, Active, Held, Ending, Answering };
 enum class Outcome : uint8_t { None, Pending, Accepted, Failed, TimedOut, Uncertain };
-enum class Request : uint8_t { Accepted, Busy, NoSim, NoNetwork, Invalid, TooLong, UnsupportedText };
+enum class Request : uint8_t { Accepted, Busy, NoSim, NoNetwork, Invalid, TooLong, UnsupportedText, TransportError };
 
 struct PhoneState {
   bool online=false;
@@ -16,6 +16,7 @@ struct PhoneState {
   uint8_t circuitRegistration=0,packetRegistration=0;
   int16_t signalDbm=-127;
   bool signalKnown=false;
+  uint32_t signalAt=0;
   char caller[24]{};
   char error[96]{};
   Outcome callOutcome=Outcome::None, smsOutcome=Outcome::None;
@@ -24,6 +25,8 @@ struct PhoneState {
   char newestSmsStorage[4]{};
   bool registered() const { return registration==1 || registration==5; }
   bool phonePriority() const { return call!=Call::Idle; }
+  // CSQ is coarse RSSI, not LTE RSRP or a guarantee of voice availability.
+  int signalBars(uint32_t now) const;
 };
 
 // Only the board adapter touches UART or GPIO. Host tests use a recording transport.
@@ -60,6 +63,8 @@ class PhoneCore {
   PhoneState state_{};
   PhoneDiagnostic diagnostic_{};
   Cmd active_=Cmd::None;
+  Cmd queued_=Cmd::None;
+  char queuedText_[32]{};
   uint32_t sentAt_=0, timeoutMs_=0, pollAt_=0, settleAt_=0;
   uint8_t initStep_=0, pollStep_=0;
   bool started_=false, settling_=false, discard_=false, smsAck_=false, callSeen_=false;
@@ -73,6 +78,8 @@ class PhoneCore {
   void abort(uint32_t now,const char* error,bool uncertain=false);
   void error(const char* text);
   Request available() const;
+  bool backgroundCommand() const;
+  Request callCommand(Cmd kind,const char* text,uint32_t now);
   Request diagnosticCommand(const char* text,uint32_t now,uint32_t timeout=10000);
 };
 }

@@ -1,13 +1,14 @@
 {
   "reference": "justcallmekoko/ESP32Marauder",
-  "commit": "d3ceb28afeda1196ca27c13adeaa69ada52383f3",
+  "release": "v1.19.2",
+  "commit": "be4f42811538177f0f18e6ef6f5f681c297942e5",
   "meaning": "Reviewed capability mapping, not full feature parity. Numeric aliases are preserved; use local command identifiers from TOOLKIT.md.",
   "modes": [
     {
       "mode": "OTA_UPDATE",
       "upstream_value": 100,
       "status": "unavailable_partition_layout",
-      "implementation": "App-only USB development flashing",
+      "implementation": "App-only USB flashing",
       "limits": "Factory-only partition map has no OTA slot. Repartitioning would destroy the established recovery contract; no OTA claim."
     },
     {
@@ -21,8 +22,8 @@
       "mode": "ESP_UPDATE",
       "upstream_value": 102,
       "status": "independent_subset",
-      "implementation": "App-only USB update with chip/recovery/hash checks",
-      "limits": "No on-device SD updater or web flasher until engineering hardware/recovery acceptance."
+      "implementation": "Published app-only Web Serial flasher with chip/recovery/hash checks",
+      "limits": "No OTA slot or on-device SD updater. The public flasher requires an original-layout backup and verifies protected regions."
     },
     {
       "mode": "WIFI_SCAN_OFF",
@@ -653,6 +654,13 @@
       "status": "implemented_unvalidated_detection_accuracy",
       "implementation": "Drone scanner; selected-device Remote ID detail page and hunt",
       "limits": "Wi-Fi beacon/NAN and BLE decoded by pinned OpenDroneID; eight decoded-aircraft slots. Coordinates are self-reported. No live drone fixture yet."
+    },
+    {
+      "mode": "WIFI_SCAN_CSI_MOTION",
+      "upstream_value": 89,
+      "status": "experimental_model_unvalidated",
+      "implementation": "WiFi / Sniffers / CSI motion monitor",
+      "limits": "Independent LLTF amplitude-change model; one source, channel and PHY format per calibration. Four-second/32-sample baseline, gain normalization and stale-data display. CSI reception is separate from validated person/motion detection; no occupancy or identity inference."
     },
     {
       "mode": "WIFI_ATTACK_FUNNY_BEACON",

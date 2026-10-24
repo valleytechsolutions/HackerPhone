@@ -7,14 +7,13 @@ installer in a separate tab so USB access does not depend on an embedded frame.
 
 ## Supported release
 
-This is **0.6 engineering preview**, for the supported **MakerPhone 2 / MP24
+This is **0.7 engineering preview**, for the supported **MakerPhone 2 / MP24
 4 MB ESP32-S3 engineering sample**. It is not a universal MakerPhone image or a
 daily-use reliability certification. No Maker Band binary is offered.
 
-The published application was built from source commit
-`d6cd8c30f87ebb9e8dcb9d152d63fd8e9fabb3b8`; it is the previously hardware-tested
-battery/themes application, 1,885,856 bytes, SHA-256
-`ceb7ef73de25b7220ed98c986795fed44169084a087093f5bd18479d67e37991`.
+The published application's source commit is recorded in `web/manifest.json`.
+The 0.7 contacts/signal/security application is 1,904,672 bytes, SHA-256
+`ffbdc4ac7a6807d798815b45529a87a9d3f7f9549119a077766f71e3bca6ace0`.
 This file is an application produced by the public build, not a recovery dump.
 
 ## Installation
@@ -34,7 +33,8 @@ This file is an application produced by the public build, not a recovery dump.
    RESET button or power-cycle after completion.
 
 The flasher accepts the supported factory application (`makerphone_mp24`) or
-this exact published HackerPhone application. Unknown applications, interrupted
+this exact published HackerPhone application or the explicitly fingerprinted
+0.6 release (1,885,856 bytes). Unknown applications, interrupted
 images and different hardware profiles stop the flow. A new release must
 explicitly account for migration from earlier supported HackerPhone builds.
 An ESP32 chip name alone is never treated as proof of board identity.
@@ -65,13 +65,18 @@ is outside this installer and needs a device-specific assessment.
 wrong-device/profile/security gates, missing/corrupt backups, image corruption,
 device swaps/disconnects, concurrency, write failures and read-back failures.
 It also checks the published application's SHA-256 and the bundled S3 stub.
+The 0.7 upgrade path adds immutable previous-release size/hash fingerprints;
+25 tests pass, including rejecting a modified old image.
 
-`web/` is the only directory deployed to Cloudflare Pages, in the existing
+A staging directory built by `tools/build_static_site.py` is deployed to Cloudflare Pages, in the existing
 Valleytech account's `valleytech-hackerphone` Direct Upload project. GitHub Actions
 is disabled at the account level, so GitHub Pages is not the live host.
 Before deploying, run the Node tests above and verify the release digest. A
 maintainer authenticated to Cloudflare can publish with
-`wrangler pages deploy web --project-name valleytech-hackerphone --branch main`.
+`python tools/build_static_site.py --output .work/release-stage` followed by
+`wrangler pages deploy .work/release-stage --project-name valleytech-hackerphone --branch main`.
+Use an empty staging directory. It includes the installer, generated public guides,
+and a source archive made only from tracked Git content.
 Pinned esptool-js 0.7.0 and spark-md5 3.0.2 are served locally with licenses.
 No private recovery files, captures, tools or `.pio` output are deployed.
 The store page source is `website/shopify/hackerphone-flasher.html`; its navigation

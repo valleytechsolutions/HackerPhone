@@ -59,9 +59,13 @@ VoiceStatus voiceStatus(){return {active.load(),running.load(),frames.load(),err
 void voiceStop(){testUntil=0;stopping=true;}
 bool voiceTest(const PhoneState& phone,uint32_t now){if(phone.phonePriority()||running.load()||musicStatus().busy)return false;testUntil=now+3000;attempted=false;return true;}
 void voiceTick(const PhoneState& phone){
+ static bool previouslyWanted=false;
  uint32_t until=testUntil.load();bool test=until&&int32_t(until-millis())>0;
- bool wanted=test||phone.call==Call::Dialing||phone.call==Call::Alerting||phone.call==Call::Active||phone.call==Call::Held;
- if(!wanted){voiceStop();if(!running.load())attempted=false;return;}
+ bool wanted=test||phone.call==Call::Dialing||phone.call==Call::Alerting||phone.call==Call::Answering||phone.call==Call::Active||phone.call==Call::Held||(phone.call==Call::Ending&&running.load());
+ if(!wanted){previouslyWanted=false;voiceStop();if(!running.load())attempted=false;return;}
+ // A quick redial can arrive while the old worker is still closing its I2S
+ // channels. Clear the per-session attempt flag, then wait for that worker.
+ if(!previouslyWanted){attempted=false;previouslyWanted=true;}
  if(running.load()||attempted)return;
  if(musicStatus().busy){musicStop();return;}
  attempted=true;stopping=false;running=true;musicVoice(true);frames=errors=0;downPeak=micLeft=micRight=otherPeak=0;lastError=0;stage=0;

@@ -46,14 +46,15 @@ map_modes('BT_SPOOF_AIRTAG', 'experimental_subset_effect_unvalidated', 'Selected
 map_modes('BT_FINDMY_SOUND', 'implemented_protocol_fixture_validated', 'Selected-device Tracker sound request / TRACKER SOUND index', 'AirTag, Find My and DULT writes independently received by laptop fixture; real tracker sound/ownership behavior not verified.')
 map_modes('BT_ATTACK_FINDMY_LIVE', 'implemented_unvalidated_peer_effect', 'Find My live sound sweep / TRACKER LIVE START', 'Explicit 15-second sweep, up to eight distinct fresh Find My addresses; no broad live sweep run during QA. Accepted writes do not establish audible sound.')
 map_modes('WIFI_SCAN_GPS_DATA WIFI_SCAN_WAR_DRIVE WIFI_SCAN_STATION_WAR_DRIVE BT_SCAN_WAR_DRIVE BT_SCAN_WAR_DRIVE_CONT WIFI_SCAN_GPS_NMEA GPS_TRACKER GPS_POI BT_SCAN_FLOCK_WARDRIVE WIFI_SCAN_DETECT_FOLLOW', 'unavailable_pending_gnss_hardware', 'No geolocation workflow enabled', 'No verified GNSS source, antenna or route on this engineering sample. SD recon logs remain available without invented location. Location-based following/geofence inference is not implemented.')
-map_modes('OTA_UPDATE', 'unavailable_partition_layout', 'App-only USB development flashing', 'Factory-only partition map has no OTA slot. Repartitioning would destroy the established recovery contract; no OTA claim.')
-map_modes('ESP_UPDATE', 'independent_subset', 'App-only USB update with chip/recovery/hash checks', 'No on-device SD updater or web flasher until engineering hardware/recovery acceptance.')
+map_modes('WIFI_SCAN_CSI_MOTION', 'experimental_model_unvalidated', 'WiFi / Sniffers / CSI motion monitor', 'Independent LLTF amplitude-change model; one source, channel and PHY format per calibration. Four-second/32-sample baseline, gain normalization and stale-data display. CSI reception is separate from validated person/motion detection; no occupancy or identity inference.')
+map_modes('OTA_UPDATE', 'unavailable_partition_layout', 'App-only USB flashing', 'Factory-only partition map has no OTA slot. Repartitioning would destroy the established recovery contract; no OTA claim.')
+map_modes('ESP_UPDATE', 'independent_subset', 'Published app-only Web Serial flasher with chip/recovery/hash checks', 'No OTA slot or on-device SD updater. The public flasher requires an original-layout backup and verifies protected regions.')
 rows=[]
 for name,value in modes:
     if name not in review: p.error('Unreviewed upstream mode: '+name)
     rows.append(dict(mode=name,upstream_value=int(value),**review[name]))
 unused=set(review)-{x['mode'] for x in rows}
 if unused:p.error('Review names missing from header: '+','.join(sorted(unused)))
-data=dict(reference='justcallmekoko/ESP32Marauder',commit='d3ceb28afeda1196ca27c13adeaa69ada52383f3',meaning='Reviewed capability mapping, not full feature parity. Numeric aliases are preserved; use local command identifiers from TOOLKIT.md.',modes=rows)
+data=dict(reference='justcallmekoko/ESP32Marauder',release='v1.19.2',commit='be4f42811538177f0f18e6ef6f5f681c297942e5',meaning='Reviewed capability mapping, not full feature parity. Numeric aliases are preserved; use local command identifiers from TOOLKIT.md.',modes=rows)
 (root/'docs/marauder-modes.json').write_text(json.dumps(data,indent=2)+'\n')
 print('Reviewed',len(rows),'upstream identifiers:',dict(collections.Counter(x['status'] for x in rows)))

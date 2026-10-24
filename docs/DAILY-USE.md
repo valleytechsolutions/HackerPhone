@@ -5,6 +5,9 @@ audio, MP3 playback, volume buttons, red-button lock/shutdown/wake, all eight LE
 and the retro tone previews were confirmed by the owner. The 0.6 preview adds a PCM cellular voice bridge, with two-way speech confirmed
 by the owner. Setup and remaining limits are in [cellular controls](CELLULAR.md).
 
+The [0.7 phone controls](PHONE-07.md) add saved contacts, signal bars and the new
+WiFi/Bluetooth security navigation.
+
 ## Side controls
 
 - Volume up/down: 5% steps, with repeat after a half-second hold. The master level

@@ -2,6 +2,9 @@
 #include "battery_state.h"
 #include "device_controls.h"
 #include "phone_core.h"
+#include "contacts.h"
+#include "security_menu.h"
+#include "csi_motion.h"
 #include "recon_core.h"
 #include "capture_format.h"
 #include "vendor_db.h"
@@ -22,6 +25,82 @@ static void init(PhoneCore& p,uint32_t now=0){p.begin(now);for(unsigned i=0;i<5;
 static void ready(PhoneCore& p){init(p);rx(p,"+CPIN: READY\r\n+CEREG: 2,1\r\n");}
 int main(){
   unsigned groups=0;
+  {
+    for(unsigned page=0;page<unsigned(SecurityPage::Count);++page){unsigned count=0;auto items=securityItems(SecurityPage(page),count);assert(items&&count&&count<32);
+      for(unsigned i=0;i<count;++i){assert(strlen(items[i].label)<=25);if(items[i].action==SecurityAction::Page)assert(items[i].value<unsigned(SecurityPage::Count));if(items[i].action==SecurityAction::Scan)assert(items[i].value<unsigned(ScanProfile::Count));if(items[i].action==SecurityAction::Attack)assert(items[i].value<unsigned(AttackMode::Count));}}
+    unsigned count=123;assert(!securityItems(SecurityPage::Count,count)&&count==0);++groups;
+  }
+  {
+    CsiMotion c;int8_t iq[128];memset(iq,10,sizeof(iq));uint8_t mac[6]={2,1,2,3,4,5},other[6]={2,1,2,3,4,6};
+    assert(!c.sample(nullptr,128,mac,1,0,0)&&!c.sample(iq,127,mac,1,0,0)&&!c.sample(iq,128,mac,12,0,0));
+    for(unsigned i=0;i<42;++i)assert(c.sample(iq,128,mac,1,0,i*100));assert(c.calibrated&&c.score==0);
+    assert(!c.sample(iq,128,other,1,0,4200)&&!c.sample(iq,128,mac,2,0,4200)&&!c.sample(iq,128,mac,1,1,4200));
+    memset(iq,20,sizeof(iq));assert(c.sample(iq,128,mac,1,0,4200)&&c.score<.01f); // receiver gain alone
+    for(unsigned i=4;i<64;++i)iq[i]=100;for(unsigned i=64;i<128;++i)iq[i]=1;
+    for(unsigned i=0;i<20;++i)c.sample(iq,128,mac,1,0,4300+i*100);
+    assert(c.score>20&&c.fresh(6500)&&!c.fresh(9500));c.reset();assert(!c.calibrated&&!c.fresh(9500));
+    memset(iq,0,sizeof(iq));iq[0]=127;assert(!c.sample(iq,128,mac,1,0,9501)); // invalid first word ignored
+    ++groups;
+  }
+  {
+    struct Store:ContactStorage {std::vector<uint8_t> slots[2];size_t limit=ContactBook::BlobSize;
+      size_t read(unsigned s,uint8_t* b,size_t n)override{if(slots[s].size()>n)return n+1;memcpy(b,slots[s].data(),slots[s].size());return slots[s].size();}
+      bool write(unsigned s,const uint8_t* b,size_t n)override{size_t k=n<limit?n:limit;slots[s].assign(b,b+k);return k==n;}
+    } store;
+    ContactBook book,loaded;uint32_t generation=0,readGeneration=0;
+    assert(loadContacts(store,book,generation)&&book.count()==0);
+    assert(!book.set(0,"","123")&&!book.set(0,"   ","123")&&!book.set(0,"Name","123;ATH"));
+    assert(!book.set(1,"Name","123")&&!book.set(0,std::string(25,'a').c_str(),"123"));
+    assert(book.set(0,"Test contact","+15550001111")&&saveContacts(store,book,generation));
+    assert(loadContacts(store,loaded,readGeneration)&&loaded.count()==1&&loaded.find("5550001111")==0);
+    assert(book.set(1,"Second","+445550001111")&&book.find("5550001111")==-1);
+    assert(book.find("+15550001111")==0&&book.find("+445550001111")==1);
+    assert(saveContacts(store,book,generation));
+    auto saved=store;assert(book.erase(0)&&!book.erase(8));
+    // Every possible interrupted blob write recovers the last committed copy.
+    for(size_t k=0;k<ContactBook::BlobSize;++k){store=saved;store.limit=k;auto gen=generation;
+      assert(!saveContacts(store,book,gen)&&gen==generation);
+      assert(loadContacts(store,loaded,readGeneration)&&loaded.count()==2&&readGeneration==generation);
+    }
+    store=saved;assert(saveContacts(store,book,generation));
+    assert(loadContacts(store,loaded,readGeneration)&&loaded.count()==1&&!strcmp(loaded.at(0)->name,"Second"));
+    uint8_t bytes[ContactBook::BlobSize];book.encode(bytes,0xffffffffu);assert(loaded.decode(bytes,sizeof(bytes),readGeneration)&&readGeneration==0xffffffffu);
+    for(unsigned i=0;i<sizeof(bytes);++i){bytes[i]^=1;assert(!loaded.decode(bytes,sizeof(bytes),readGeneration));bytes[i]^=1;}
+    assert(!loaded.decode(bytes,sizeof(bytes)-1,readGeneration));
+    for(unsigned i=1;i<ContactBook::Capacity;++i)assert(book.set(i,"Contact","123"));
+    assert(!book.set(ContactBook::Capacity,"Full","123"));
+    store={};generation=0xfffffffeu;assert(saveContacts(store,book,generation));assert(book.erase(0)&&saveContacts(store,book,generation));
+    assert(generation==0&&loadContacts(store,loaded,readGeneration)&&loaded.count()==63&&readGeneration==0);++groups;
+  }
+  {
+    Wire w;PhoneCore p(w);ready(p);p.tick(101);assert(p.busy());auto before=w.bytes;
+    assert(p.dial("+15550001111",102)==Request::Accepted&&w.bytes==before);
+    assert(p.dial("123",103)==Request::Busy);
+    rx(p,"+CPIN: READY\r\nOK\r\n",104);p.tick(105);assert(w.bytes==before+"ATD+15550001111;\r");
+    rx(p,"OK\r\n",106);p.tick(107);before=w.bytes;assert(p.hangup(108)==Request::Accepted&&w.bytes==before);
+    rx(p,"+CLCC: 1,0,2,0,0\r\nOK\r\n",109);p.tick(110);assert(w.bytes==before+"AT+CHUP\r");
+    rx(p,"OK\r\n",111);assert(p.state().call==Call::Idle);++groups;
+  }
+  {
+    Wire w;PhoneCore p(w);ready(p);p.tick(101);assert(p.dial("123",102)==Request::Accepted);
+    assert(p.hangup(103)==Request::Accepted);rx(p,"OK\r\n",104);p.tick(105);assert(w.bytes.find("ATD")==std::string::npos);
+    p.tick(5102);rx(p,"RING\r\n",5103);assert(p.answer(5104)==Request::Accepted&&p.state().call==Call::Answering);
+    rx(p,"OK\r\n",5105);p.tick(5106);assert(w.bytes.find("ATA\r")!=std::string::npos);
+    rx(p,"OK\r\n",5107);rx(p,"NO CARRIER\r\n",5108);assert(p.state().callOutcome==Outcome::Failed&&!strcmp(p.state().error,"NO CARRIER"));++groups;
+  }
+  {
+    Wire w;PhoneCore p(w);ready(p);p.tick(101);assert(p.dial("123",102)==Request::Accepted);
+    p.tick(5102);p.tick(10103);rx(p,"+CMEE: 2\r\nOK\r\n",10104);p.tick(10105);
+    assert(w.bytes.find("ATD")==std::string::npos&&p.state().call==Call::Idle);++groups;
+  }
+  {
+    Wire w;PhoneCore p(w);ready(p);assert(p.state().signalBars(100)==-1);
+    for(unsigned r=0;r<=31;++r){char line[32];snprintf(line,sizeof(line),"+CSQ: %u,0\r\n",r);rx(p,line,0xfffffff0u);int bars=p.state().signalBars(20);assert(bars>=0&&bars<=4);}
+    assert(p.state().signalBars(20)==4&&p.state().signalBars(60000)==-1);
+    rx(p,"+CSQ: 99,99\r\n",100);assert(p.state().signalBars(101)==-1);
+    rx(p,"+CSQ: 15,0\r\n",102);assert(p.state().signalBars(103)==3);
+    rx(p,"+CEREG: 0,2\r\n",104);assert(p.state().signalBars(105)==0);++groups;
+  }
   {
     BatteryGauge b;assert(b.status(0).power==BatteryPower::Unknown);
     b.update(4600,true,true,false,100);assert(b.status(100).power==BatteryPower::Usb);
@@ -137,7 +216,7 @@ int main(){
     assert(p.state().malformedLines==1&&p.state().call==Call::Ringing);++groups;
   }
   {
-    Wire w;PhoneCore p(w);ready(p);w.good=false;assert(p.dial("123",101)==Request::Accepted);
+    Wire w;PhoneCore p(w);ready(p);w.good=false;assert(p.dial("123",101)==Request::TransportError);
     assert(p.state().callOutcome==Outcome::Failed&&p.state().call==Call::Idle);++groups;
   }
   {

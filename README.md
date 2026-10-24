@@ -1,6 +1,6 @@
 # HackerPhone + Hacker Band
 
-Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.6 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
+Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.7 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
 
 **Hacker Band development has started in this same repository** for the owner's
 ESP32-C3 Maker Band. The first milestone provides tested portable clock,
@@ -24,7 +24,14 @@ The original 4 MB flash has been saved privately before any replacement. This bo
 
 Actual 160×128 framebuffer captures from the engineering sample, displayed at 2× size.
 
-## Current engineering build: 0.6 preview
+## Current engineering build: 0.7 preview
+
+The 0.7 update adds cellular signal bars, 64 saved contacts, call-control/audio
+setup fixes, WiFi/Bluetooth security categories mapped to Marauder v1.19.2, and an
+experimental CSI channel-change monitor. See [0.7 controls and limits](docs/PHONE-07.md)
+and [hardware validation](docs/VALIDATION.md).
+
+<p><img src="docs/images/home-v07.png" width="320" alt="Signal bars and Contacts on HackerPhone"><img src="docs/images/contact-v07.png" width="320" alt="Saved synthetic contact and call, text, edit, delete actions"></p>
 
 The 0.5 foundation provides an SD MP3 player, retro RTTTL notifications, side volume controls,
 keypad lock/power-off handling and eight configurable notification LEDs. It also adds

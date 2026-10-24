@@ -256,3 +256,45 @@ link to the full installer for USB access. The published application is the same
 1,885,856-byte image and SHA-256 recorded above. The browser serial path itself
 has not yet been tested against the physical sample. Daily power validation,
 complete recovery drills, SMS inbox and live band pairing remain unfinished.
+
+
+## 2026-10-24 — 0.7 phone controls and Marauder 1.19.2 navigation
+
+- The connected sample was registered on Mint LTE with the saved 16 kHz PCM
+  configuration intact. An initial bounded outgoing attempt stayed dialing.
+  After a modem restart and the firmware update, an owner-authorized call to
+  the owner's other phone reached CLCC alerting and active states. The bridge
+  transferred 3,361 frames with zero I2S errors before the call ended. This
+  confirms call setup and transfers, not a new two-way listening acceptance.
+  The restart and code changes were not isolated in an A/B hardware test.
+- Call requests queue behind background status polls; native transcripts cover
+  cancellation, single dispatch, answering, hang-up and timeout recovery. Failed
+  UART writes return a failure. Audio starts during answering and can restart
+  after rapid redial while a previous worker closes.
+- The actual top bar displayed four bars at −73 dBm. Unknown/stale readings and
+  offline service are handled separately; CSQ is not a VoLTE availability test.
+- A synthetic contact was added through the keypad UI, survived a hardware
+  restart, was edited and then deleted. No fixture number remains in the phone's
+  address book. Native tests interrupt a save at every byte boundary, check
+  corruption and generation wrap, reject malformed fields, and exercise the
+  64-entry limit and ambiguous caller suffixes.
+- WiFi-only scanning leaves BLE uninitialized until required. Real WiFi, BLE
+  and combined scans were exercised after CSI. Heap integrity remained valid;
+  observed stack high-water headroom stayed above 8 KiB. Home stops radio tools.
+- CSI received 56 accepted same-source samples, calibrated, and displayed a
+  changing score. The bounded queue reported 52 drops under live traffic;
+  stopping disabled CSI and freed its queue. This is not a controlled motion
+  or occupancy accuracy test. No active attack or broad tracker sweep was run.
+- 37 native groups, the band tests and both 40,000-input malformed-data sweeps
+  passed. The MP24 application compiled at 1,904,672 bytes. SHA-256:
+  `ffbdc4ac7a6807d798815b45529a87a9d3f7f9549119a077766f71e3bca6ace0`.
+  The connected chip and original private recovery checksum were checked;
+  only the application at 0x10000 was written, with esptool verification passing.
+  A separate optional stub-based full-flash read failed with serial-stream loss;
+  a subsequent loader reset restored the unchanged running 0.7 application.
+  It did not produce a new verified full recovery backup. The original verified
+  backup remains private and intact. No factory image, partition erase or SD
+  format was used.
+- The feature ledger now covers all 95 mode identifiers in Marauder v1.19.2,
+  commit `be4f42811538177f0f18e6ef6f5f681c297942e5`, including CSI. Hardware-only
+  gaps and unverified peer effects remain explicitly marked.
