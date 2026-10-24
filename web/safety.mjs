@@ -15,7 +15,14 @@ export function validateManifest(m) {
   for (const key of ['sha256', 'bootloaderSha256', 'partitionSha256'])
     requireThat(/^[a-f0-9]{64}$/.test(m[key]), 'Invalid release digest.');
   requireThat(/^firmware\/hackerphone-[a-zA-Z0-9.-]+\.bin$/.test(m.file), 'Invalid application path.');
-  return Object.freeze({...m});
+  const prior = m.previousReleases ?? [];
+  requireThat(Array.isArray(prior) && prior.length <= 16, 'Invalid previous-release list.');
+  const previousReleases = prior.map(p => {
+    requireThat(Number.isInteger(p?.size) && p.size >= 256 && p.size <= APP_LIMIT && p.size % 4 === 0 &&
+      /^[a-f0-9]{64}$/.test(p.sha256), 'Invalid previous-release fingerprint.');
+    return Object.freeze({size:p.size,sha256:p.sha256});
+  });
+  return Object.freeze({...m, previousReleases:Object.freeze(previousReleases)});
 }
 export async function validateImage(bytes, m) {
   requireThat(bytes instanceof Uint8Array && bytes.length === m.size, 'Incomplete application download.');
@@ -69,8 +76,13 @@ export class SafeInstaller {
       const descriptor = bytes.slice(APP_OFFSET + 32, APP_OFFSET + 112);
       const project = new TextDecoder().decode(descriptor.slice(48, 80)).split('\0')[0];
       const factory = new DataView(descriptor.buffer).getUint32(0, true) === 0xabcd5432 && project === 'makerphone_mp24';
-      requireThat(factory || await sha256(bytes.slice(APP_OFFSET, APP_OFFSET + this.#release.size)) === this.#release.sha256,
-        'Existing application is not the supported factory firmware or this HackerPhone release. Keep the device unchanged and contact support.');
+      let known = factory;
+      for (const candidate of [this.#release, ...this.#release.previousReleases]) {
+        if (known) break;
+        known = await sha256(bytes.slice(APP_OFFSET, APP_OFFSET + candidate.size)) === candidate.sha256;
+      }
+      requireThat(known,
+        'Existing application is not the supported factory firmware or a recognized HackerPhone release. Keep the device unchanged and contact support.');
       this.#check('identified'); this.#backup = bytes.slice(); this.#backupHash = await sha256(bytes);
       this.#check('identified'); this.#phase = 'backed-up';
       return {bytes: bytes.slice(), sha256: this.#backupHash};

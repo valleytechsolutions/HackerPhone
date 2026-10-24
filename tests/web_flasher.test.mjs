@@ -59,6 +59,23 @@ test('rejects a different saved file',async()=>{
   const f=await fixture();await f.session.identify(true);const b=await f.session.backup();b.bytes[100]^=1;
   await assert.rejects(f.session.confirmSavedBackup(b.bytes));assert.equal(f.loader.writes.length,0);
 });
+test('a recognized older image can upgrade without relaxing device or backup checks',async()=>{
+  const f=await fixture();f.bytes.fill(0xff,APP_OFFSET,APP_OFFSET+1024);
+  const previous=new Uint8Array(768).fill(42);previous[0]=0xe9;f.bytes.set(previous,APP_OFFSET);
+  const release={...f.release,previousReleases:[{size:previous.length,sha256:await sha256(previous)}]};
+  const session=new SafeInstaller(f.loader,release,md5);
+  await session.identify(true);const backup=await session.backup();await session.confirmSavedBackup(backup.bytes);await session.install(f.image);
+  assert.equal(session.phase,'complete');assert.equal(f.loader.writes.length,1);
+});
+test('a modified older image is rejected and fingerprint lists are immutable',async()=>{
+  const f=await fixture();const previous=f.bytes.slice(APP_OFFSET,APP_OFFSET+768);
+  const prior={size:previous.length,sha256:await sha256(previous)};
+  const session=new SafeInstaller(f.loader,{...f.release,previousReleases:[prior]},md5);
+  f.bytes[APP_OFFSET+80]=0;prior.sha256=await sha256(f.bytes.slice(APP_OFFSET,APP_OFFSET+768));
+  await session.identify(true);await assert.rejects(session.backup());assert.equal(f.loader.writes.length,0);
+  for(const previousReleases of [[{size:APP_LIMIT+4,sha256:f.release.sha256}],[{size:512,sha256:'x'}],{}])
+    assert.throws(()=>validateManifest({...f.release,previousReleases}));
+});
 for(const kind of ['wrong image','device changed','disconnect'])test(`blocks install: ${kind}`,async()=>{
   const f=await fixture();await f.ready();
   if(kind==='wrong image')f.image[256]^=1;

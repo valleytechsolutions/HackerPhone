@@ -8,6 +8,7 @@ private/
 *.pcapng
 *.bin
 !web/firmware/hackerphone-0.6.0-ceb7ef73.bin
+!web/firmware/hackerphone-0.7.0-ffbdc4ac.bin
 *.elf
 *.map
 *.log
