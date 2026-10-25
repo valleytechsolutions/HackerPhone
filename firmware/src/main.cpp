@@ -40,7 +40,7 @@
 using namespace hackerphone;
 static mp24::ModemTransport transport;
 static PhoneCore phone(transport);
-enum class Screen {Home,Dial,Messages,Compose,ConfirmSms,Recon,Targets,Hunt,Files,FileView,Settings,Diagnostics,Incoming,Tools,Channels,Alerts,TargetTools,TargetInfo,Gatt,Lab,LabConfirm,Attacks,AttackConfirm,AttackRun,Infrared,IrSignal,Scanners,PacketMonitor,Network,NetEdit,NetReview,NetResults,TrackerConfirm,AttackConfig,SavedLists,TrackerLiveConfirm,TrackerLiveRun,Music,Leds,Playlist,Mission,MacSettings,FileActions,TrashConfirm,Tones,UploadReview,Cellular,CellularPassword,Contacts,ContactView,ContactName,ContactNumber,ContactDelete,Security,SecurityInfo,Csi,Chats,Chat,MessageRead,Wallpapers,Photo};
+enum class Screen {Home,Dial,Messages,Compose,ConfirmSms,Recon,Targets,Hunt,Files,FileView,Settings,Diagnostics,Incoming,Tools,Channels,Alerts,TargetTools,TargetInfo,Gatt,Lab,LabConfirm,Attacks,AttackConfirm,AttackRun,Infrared,IrSignal,Scanners,PacketMonitor,Network,NetEdit,NetReview,NetResults,TrackerConfirm,AttackConfig,SavedLists,TrackerLiveConfirm,TrackerLiveRun,Music,Leds,Playlist,Mission,MacSettings,FileActions,TrashConfirm,Tones,UploadReview,Cellular,CellularPassword,Contacts,ContactView,ContactName,ContactNumber,ContactDelete,Security,SecurityInfo,Csi,Chats,Chat,MessageRead,Wallpapers,Photo,MessageContacts};
 static Screen screen=Screen::Home,photoReturn=Screen::Files;
 static SecurityPage securityPage=SecurityPage::Root;
 static bool securityActive=false;
@@ -92,8 +92,8 @@ static void chatList(bool threads){
     else{bool seen=false;for(unsigned j=0;j<chatCount;++j)if(sameMessagePeer(m->peer,messageAt(chatRows[j])->peer))seen=true;if(!seen)chatRows[chatCount++]=i;}
   }
 }
-static void openChats(){screen=Screen::Chats;menu=0;chatList(true);}
-static void openChat(const char* peer){chatPeer=peer;screen=Screen::Chat;menu=0;chatList(false);}
+static void openChats(const char* focus=nullptr){screen=Screen::Chats;menu=0;chatList(true);if(focus)for(unsigned i=0;i<chatCount;++i)if(sameMessagePeer(messageAt(chatRows[i])->peer,focus))menu=i+1;}
+static void openChat(const char* peer,uint32_t focus=0){chatPeer=peer;screen=Screen::Chat;menu=0;chatList(false);if(focus)for(unsigned i=0;i<chatCount;++i)if(messageAt(chatRows[i])->id==focus)menu=i+1;}
 static void composeFor(const char* peer){if(!sameMessagePeer(recipient.c_str(),peer))message="";recipient=peer;smsCursor=message.length();previousDigit=255;screen=Screen::Compose;}
 static const char* smsState(Outcome o){return o==Outcome::Accepted?"Sent to carrier":o==Outcome::Pending?"Sending...":o==Outcome::Uncertain?"Unknown - no auto retry":o==Outcome::Failed||o==Outcome::TimedOut?"Not sent":"Received";}
 
@@ -116,7 +116,7 @@ static bool startListening(){if(phone.state().phonePriority())return false;irSto
 static void stopTools(){if(logging){session.flush();session.close();logging=false;}missionStop();irStop();trackerLiveStop();attackStop();labStop();networkStop();gattStop();radioStop();captureStop();recon.selected=recon.pinned=-1;}
 static void openInfrared(){stopTools();if(logging){session.flush();session.close();logging=false;}screen=Screen::Infrared;menu=0;}
 
-static const char* simName(){const auto& p=phone.state();if(!p.online)return "MODEM OFFLINE";switch(p.sim){case Sim::Absent:return "NO SIM";case Sim::Ready:return p.registered()?"LTE connected":p.registration==3?"NETWORK DENIED":p.registration==2?"SEARCHING":"NOT REGISTERED";case Sim::PinRequired:return "SIM PIN";case Sim::PukRequired:return "SIM PUK";case Sim::Fault:return "SIM ERROR";default:return "CHECKING SIM";}}
+static const char* simName(){const auto& p=phone.state();if(!p.online){auto data=cellularStatus();return data.starting?"CONNECTING LTE":data.connected?"LTE data connected":"MODEM OFFLINE";}switch(p.sim){case Sim::Absent:return "NO SIM";case Sim::Ready:return p.registered()?"LTE connected":p.registration==3?"NETWORK DENIED":p.registration==2?"SEARCHING":"NOT REGISTERED";case Sim::PinRequired:return "SIM PIN";case Sim::PukRequired:return "SIM PUK";case Sim::Fault:return "SIM ERROR";default:return "CHECKING SIM";}}
 static void notify(const char* text){notice=text;noticeAt=millis();}
 static void openContacts(){screen=Screen::Contacts;menu=0;}
 static void editContact(bool existing,const String& number=""){
@@ -316,12 +316,51 @@ static void key(mp24::Key k,uint32_t now){
     if(k==mp24::B){if(phone.state().call!=Call::Idle)showResult(phone.hangup(now));else if(dialNumber.length())dialNumber.remove(dialNumber.length()-1);else screen=Screen::Home;}
     if(accept)showResult(phone.dial(dialNumber.c_str(),now));return;
   }
-  if(screen==Screen::Chats){chatList(true);moveMenu(k,chatCount+3);if(k==mp24::B){screen=Screen::Home;menu=2;}if(accept){if(menu==0){screen=Screen::Messages;recipient="";message="";}else if(menu==1){if(message.length())composeFor(recipient.c_str());else notify("No saved draft");}else if(menu==2)showResult(phone.readInbox(now));else openChat(messageAt(chatRows[menu-3])->peer);}return;}
-  if(screen==Screen::Chat){chatList(false);moveMenu(k,chatCount+1);if(k==mp24::B)openChats();if(accept){if(menu==0){if(validNumber(chatPeer.c_str()))composeFor(chatPeer.c_str());else notify("Sender cannot receive replies");}else{readMessage=chatRows[menu-1];readOffset=0;char path[112];auto* chosen=messageAt(readMessage);readPhotoSaved=chosen&&*chosen->mmsLocation&&messagePhotoPath(chosen->id,path,sizeof(path));screen=Screen::MessageRead;}}return;}
-  if(screen==Screen::MessageRead){auto* m=messageAt(readMessage);if(!m){openChats();return;}if(k==mp24::Down&&readOffset+120<strlen(m->text))readOffset+=120;if(k==mp24::Up)readOffset=readOffset>=120?readOffset-120:0;if(k==mp24::B)openChat(m->peer);if(accept){if(validNumber(m->peer))composeFor(m->peer);else notify("Sender cannot receive replies");}if(k==mp24::D){if(mmsStatus().busy)mmsCancel();else if(validNumber(m->peer))editContact(false,m->peer);}if(k==mp24::Right){char path[112];if(!phone.state().phonePriority()&&!fileBusy()&&!mmsStatus().busy&&messagePhotoPath(m->id,path,sizeof(path))&&photoOpen(path)){photoReturn=Screen::MessageRead;screen=Screen::Photo;}else notify("Download the photo first");}if(k==mp24::Star&&*m->mmsLocation)notify(mmsStart(phone,m->id,m->mmsLocation)?"Photo download started":mmsStatus().message);return;}
+  if(screen==Screen::Chats){
+    chatList(true);moveMenu(k,chatCount+3);
+    if(k==mp24::B){screen=Screen::Home;menu=2;return;}
+    if(accept){
+      if(menu==0){screen=Screen::MessageContacts;menu=0;}
+      else if(menu<=int(chatCount))openChat(messageAt(chatRows[menu-1])->peer);
+      else if(menu==int(chatCount)+1){if(message.length())composeFor(recipient.c_str());else notify("No saved draft");}
+      else showResult(phone.readInbox(now));
+    }return;
+  }
+  if(screen==Screen::MessageContacts){
+    moveMenu(k,contacts.count()+1);
+    if(k==mp24::B){openChats();return;}
+    if(accept){if(menu==0){screen=Screen::Messages;recipient="";message="";}else composeFor(contacts.at(menu-1)->number);}return;
+  }
+  if(screen==Screen::Chat){
+    chatList(false);moveMenu(k,chatCount+1);
+    if(k==mp24::B){openChats(chatPeer.c_str());return;}
+    if(accept){if(menu==0){if(validNumber(chatPeer.c_str()))composeFor(chatPeer.c_str());else notify("Sender cannot receive replies");}
+      else{readMessage=chatRows[menu-1];readOffset=0;char path[112];auto* chosen=messageAt(readMessage);readPhotoSaved=chosen&&*chosen->mmsLocation&&messagePhotoPath(chosen->id,path,sizeof(path));screen=Screen::MessageRead;menu=0;}}
+    return;
+  }
+  if(screen==Screen::MessageRead){
+    auto* m=messageAt(readMessage);if(!m){openChats();return;}
+    if(k==mp24::B){openChat(m->peer,m->id);return;}
+    auto ms=mmsStatus();bool photo=*m->mmsLocation,busy=photo&&ms.id==m->id&&ms.busy;
+    bool saved=readPhotoSaved||(ms.id==m->id&&ms.success&&ms.photos);
+    if(photo){if(busy)menu=0;else moveMenu(k,2);}
+    else{if(k==mp24::Down&&readOffset+120<strlen(m->text))readOffset+=120;if(k==mp24::Up)readOffset=readOffset>=120?readOffset-120:0;}
+    auto view=[&](){char path[112];if(phone.state().phonePriority()||fileBusy()||ms.busy){notify("Phone is busy. Try again.");return;}if(!messagePhotoPath(m->id,path,sizeof(path))){readPhotoSaved=false;notify("Download the photo first");return;}if(photoOpen(path)){photoReturn=Screen::MessageRead;screen=Screen::Photo;}else notify("Cannot open this image format");};
+    auto download=[&](){if(!mmsStart(phone,m->id,m->mmsLocation))notify(*mmsStatus().message?mmsStatus().message:"Download unavailable. Try again.");};
+    if(accept){
+      if(photo&&busy)mmsCancel();
+      else if(photo&&menu==0){if(saved)view();else download();}
+      else if(validNumber(m->peer))composeFor(m->peer);else notify("Sender cannot receive replies");
+    }
+    // Existing shortcuts remain optional; the visible actions use A/Select.
+    if(k==mp24::Right&&photo)view();
+    if(k==mp24::Star&&photo&&!busy)download();
+    if(k==mp24::D){if(busy)mmsCancel();else if(validNumber(m->peer))editContact(false,m->peer);}
+    return;
+  }
   if(screen==Screen::Photo){if(k==mp24::B)screen=photoReturn;return;}
   if(screen==Screen::Wallpapers){moveMenu(k,wallpaperCount());if(accept)notify(wallpaperSelect(menu,preferences)?"Wallpaper selected":"Invalid wallpaper / SD error");if(k==mp24::D){wallpaperList();menu=0;}if(k==mp24::B){screen=Screen::Settings;menu=13;}return;}
-  if(screen==Screen::Messages){if(k==mp24::Star&&recipient.isEmpty())recipient="+";if(k==mp24::B){if(recipient.length())recipient.remove(recipient.length()-1);else openChats();}if(k==mp24::D){openContacts();return;}if(accept){if(validNumber(recipient.c_str())){screen=Screen::Compose;previousDigit=255;smsCursor=message.length();}else notify("Enter a phone number");}return;}
+  if(screen==Screen::Messages){if(k==mp24::Star&&recipient.isEmpty())recipient="+";if(k==mp24::B){if(recipient.length())recipient.remove(recipient.length()-1);else openChats();}if(k==mp24::D){screen=Screen::MessageContacts;menu=0;return;}if(accept){if(validNumber(recipient.c_str())){screen=Screen::Compose;previousDigit=255;smsCursor=message.length();}else notify("Enter a phone number");}return;}
   if(screen==Screen::Compose){
     if(k==mp24::B){if(smsCursor)message.remove(--smsCursor,1);previousDigit=255;}
     if(k==mp24::Hash){smsUpper=!smsUpper;previousDigit=255;}
@@ -556,19 +595,42 @@ static void render(uint32_t now){
   else if(screen==Screen::ContactNumber){header("CONTACT NUMBER");text(5,36,contactName,theme().accent);wrap(5,52,contactNumber,24,2);text(5,86,"* starts a + number",theme().muted);text(5,101,"D:Name  B:Erase",theme().muted);footer("A:Save contact C:Cancel");}
   else if(screen==Screen::ContactDelete){header("DELETE CONTACT");const auto* c=contacts.at(contactIndex);if(c){wrap(5,40,c->name,24,2);text(5,70,c->number);}text(5,94,"Remove saved contact?",TFT_ORANGE);footer("A:Delete B:Keep");}
   else if(screen==Screen::Messages){header("NEW MESSAGE");text(5,35,"To (* for +)",theme().muted);wrap(5,49,recipient,24,2);text(5,87,"D:Choose a contact",theme().muted);text(5,99,"B:Erase / Back",theme().muted);footer("A:Write  C:Home");}
-  else if(screen==Screen::Compose){header("WRITE MESSAGE");text(5,34,peerName(recipient.c_str()).substring(0,24),theme().accent);unsigned firstLine=smsCursor/24>=4?smsCursor/24-3:0;wrap(5,48,message.substring(firstLine*24),24,4);if(now%1000<650)f.drawFastHLine(5+(smsCursor%24)*6,56+(smsCursor/24-firstLine)*10,5,theme().accent);text(5,94,String(smsUpper?"ABC":"abc")+"  "+message.length()+"/160  #:Case",theme().muted);text(5,104,"*:Next D:Save draft",theme().muted);footer("A:Review B:Erase L/R:Move");}
-  else if(screen==Screen::Chats){header("MESSAGES");chatList(true);int first=menu/6*6;for(int row=0;row<6&&first+row<int(chatCount+3);++row){int i=first+row;if(i==menu)f.fillRoundRect(2,33+row*13,156,12,2,theme().selection);text(5,35+row*13,i==0?"Write message":i==1?(message.length()?"Draft (saved)":"Draft (empty)"):i==2?"Refresh inbox":peerName(messageAt(chatRows[i-3])->peer).substring(0,24));}footer(messagesReady()?"A:Open B:Back C:Home":"Loading messages...");}
-  else if(screen==Screen::Chat){header(peerName(chatPeer.c_str()).c_str());chatList(false);int first=menu/6*6;for(int row=0;row<6&&first+row<int(chatCount+1);++row){int i=first+row;if(i==menu)f.fillRect(2,33+row*13,156,12,theme().selection);auto* m=i?messageAt(chatRows[i-1]):nullptr;text(5,35+row*13,m?(String(m->outgoing?"Me: ":"< ")+m->text).substring(0,24):"Write reply",m&&m->outgoing?theme().accent:TFT_WHITE);}footer("A:Open / reply B:Chats");}
+  else if(screen==Screen::Compose){header("WRITE MESSAGE");text(5,34,peerName(recipient.c_str()).substring(0,24),theme().accent);unsigned firstLine=smsCursor/24>=4?smsCursor/24-3:0;wrap(5,48,message.substring(firstLine*24),24,4);if(now%1000<650)f.drawFastHLine(5+(smsCursor%24)*6,56+(smsCursor/24-firstLine)*10,5,theme().accent);text(5,94,String(smsUpper?"ABC":"abc")+"  "+message.length()+"/160  #:Case",theme().muted);text(5,104,"D:Save & back  L/R:Move",theme().muted);footer("A:Review B:Delete");}
+  else if(screen==Screen::Chats){
+    header("MESSAGES");chatList(true);int first=menu/6*6;
+    for(int row=0;row<6&&first+row<int(chatCount+3);++row){int i=first+row;if(i==menu)f.fillRoundRect(2,33+row*13,156,12,2,theme().selection);
+      String label=i==0?"+ New message":i<=int(chatCount)?peerName(messageAt(chatRows[i-1])->peer):i==int(chatCount)+1?(message.length()?"Resume saved draft":"Draft (empty)"):"Check new messages";
+      text(5,35+row*13,label.substring(0,24));}
+    footer(messagesReady()?"A:Select B:Back":"Loading messages...");
+  }
+  else if(screen==Screen::MessageContacts){
+    header("SEND MESSAGE TO");int first=menu/6*6;
+    for(int row=0;row<6&&first+row<=int(contacts.count());++row){int i=first+row;if(i==menu)f.fillRoundRect(2,33+row*13,156,12,2,theme().selection);text(5,35+row*13,i?contacts.at(i-1)->name:"Enter phone number");}
+    footer("A:Select B:Back");
+  }
+  else if(screen==Screen::Chat){
+    header(peerName(chatPeer.c_str()).c_str());chatList(false);int first=menu/6*6;
+    for(int row=0;row<6&&first+row<int(chatCount+1);++row){int i=first+row;if(i==menu)f.fillRect(2,33+row*13,156,12,theme().selection);auto* m=i?messageAt(chatRows[i-1]):nullptr;
+      text(5,35+row*13,m?(String(m->outgoing?"Me: ":"")+(*m->mmsLocation?"[Photo message]":m->text)).substring(0,24):"+ Write reply",m&&m->outgoing?theme().accent:TFT_WHITE);}
+    footer("A:Select B:Back");
+  }
   else if(screen==Screen::Photo){header("PHOTO");photoDraw();footer("B:Back C:Home");}
   else if(screen==Screen::MessageRead){
     auto* m=messageAt(readMessage);header(m?peerName(m->peer).c_str():"MESSAGE");
     if(m){text(5,34,String(m->time).substring(0,24),theme().muted);
-      if(*m->mmsLocation){auto ms=mmsStatus();bool saved=readPhotoSaved||(ms.id==m->id&&ms.success&&ms.photos);text(5,50,"Photo message",theme().accent);
-        if(ms.id==m->id&&ms.busy){text(5,65,"Downloading...");text(5,79,String(ms.bytes/1024)+" KB received",theme().muted);text(5,101,"D:Cancel download",theme().accent);}
-        else if(saved){text(5,65,"Saved to SD");text(5,79,"Right: View photo",theme().accent);}
-        else if(ms.id==m->id&&*ms.message)wrap(5,65,ms.message,24,3);
-        else{text(5,65,"Press * to download");text(5,79,"Uses mobile data",theme().muted);}
-        footer("*:Download >:View B:Back");
+      if(*m->mmsLocation){auto ms=mmsStatus();bool saved=readPhotoSaved||(ms.id==m->id&&ms.success&&ms.photos);bool busy=ms.id==m->id&&ms.busy;
+        text(5,49,"PHOTO MESSAGE",theme().accent);
+        if(busy){
+          text(5,64,ms.expected?"Downloading photo...":"Connecting to LTE...");text(5,76,String(ms.bytes/1024)+" KB"+(ms.expected?" / "+String(ms.expected/1024)+" KB":""),theme().muted);
+          f.drawRect(5,88,150,5,theme().grid);if(ms.expected)f.fillRect(6,89,std::min<unsigned>(148,uint64_t(ms.bytes)*148/ms.expected),3,theme().accent);
+          f.fillRoundRect(2,99,156,13,2,theme().selection);text(5,102,"Cancel download");
+        }else{
+          if(saved)text(5,64,"Saved on your SD card");
+          else if(ms.id==m->id&&*ms.message)wrap(5,61,ms.message,24,2);
+          else{text(5,64,"Ready to download");text(5,76,"Uses mobile data",theme().muted);}
+          for(int row=0;row<2;++row){if(row==menu)f.fillRoundRect(2,85+row*14,156,13,2,theme().selection);text(5,88+row*14,row?"Reply":saved?"View photo":ms.id==m->id&&*ms.message?"Try download again":"Download photo");}
+        }
+        footer("A:Select B:Back");
       }else{wrap(5,47,String(m->text).substring(readOffset),24,5);text(5,100,m->parts>1?String("Part ")+m->part+"/"+m->parts:smsState(m->status),theme().accent);footer("A:Reply B:Back Up/Dn:Read");}
     }
   }
@@ -711,7 +773,7 @@ static void render(uint32_t now){
     wrap(5,91,irStatus.message,25,2);footer(irBusy()?"A/B:Stop C:Home":"L/R:Button B:IR menu");
   }
   else if(screen==Screen::Incoming){header(phone.state().call==Call::Ringing?"INCOMING CALL":"PHONE CALL");int found=contacts.find(phone.state().caller);if(found>=0)text(5,35,contacts.at(found)->name,theme().accent);wrap(5,49,phone.state().caller,24,2);text(5,80,phone.state().call==Call::Active?"Connected":phone.state().call==Call::Idle?"Call ended":phone.state().call==Call::Answering?"Answering...":phone.state().call==Call::Ending?"Ending...":"Ringing",theme().accent);text(5,99,String(phone.state().error).substring(0,25),theme().muted);footer("A:Answer B:End");}
-  else {header("ENGINEERING BUILD 0.8");text(5,35,String("Keys ")+(mp24::keysReady?"OK":"FAIL")+" / "+mp24::keyEvents);text(5,47,String("SD ")+(mp24::cardReady?"OK":"unavailable"));text(5,59,"Heap "+String(ESP.getFreeHeap()/1024)+"K");text(5,71,"PSRAM "+String(ESP.getFreePsram()/1024)+"K");text(5,83,"Modem "+String(phone.state().online?"OK":"starting/offline"));text(5,95,"WiFi "+String(recon.wifiFrames)+" BLE "+String(recon.bleFrames));footer("C:Home");}
+  else {header("ENGINEERING BUILD 0.8.1");text(5,35,String("Keys ")+(mp24::keysReady?"OK":"FAIL")+" / "+mp24::keyEvents);text(5,47,String("SD ")+(mp24::cardReady?"OK":"unavailable"));text(5,59,"Heap "+String(ESP.getFreeHeap()/1024)+"K");text(5,71,"PSRAM "+String(ESP.getFreePsram()/1024)+"K");text(5,83,"Modem "+String(phone.state().online?"OK":"starting/offline"));text(5,95,"WiFi "+String(recon.wifiFrames)+" BLE "+String(recon.bleFrames));footer("C:Home");}
   if(notice.length()&&uint32_t(now-noticeAt)<2500){f.fillRect(0,101,160,14,theme().selection);text(3,104,notice.substring(0,26),TFT_YELLOW);}
   if(volumeAt&&uint32_t(now-volumeAt)<1500){f.fillRoundRect(20,90,120,22,4,TFT_BLACK);text(35,97,String("Volume ")+musicStatus().volume+"%",theme().accent);}
   mp24::present();
@@ -750,7 +812,7 @@ static void serialCommands(uint32_t now){
     if(!strcmp(line,"PHONE REPLY")){const auto& d=phone.diagnostic();Serial.printf("HP_PHONE_REPLY outcome=%u truncated=%u command=%s\n",unsigned(d.outcome),d.truncated,d.command);Serial.print(d.reply);Serial.println("HP_PHONE_REPLY_END");continue;}
     if(!strcmp(line,"SD INFO")){Serial.printf("HP_SD ready=%u type=%u card_bytes=%llu\n",mp24::cardReady,mp24::cardReady?SD.cardType():0,mp24::cardReady?(unsigned long long)SD.cardSize():0ull);continue;}
     if(!strncmp(line,"SD LIST ",8)){const char* path=line+8;if(!mp24::cardReady||!(safeSdPath(path)||!strcmp(path,"/"))){Serial.println("HP_ERROR SD path");continue;}File dir=SD.open(path);if(!dir||!dir.isDirectory()){Serial.println("HP_ERROR SD directory");continue;}unsigned count=0;while(count<32){File entry=dir.openNextFile();if(!entry)break;Serial.printf("HP_SD_ENTRY dir=%u bytes=%lu name=%s\n",entry.isDirectory(),(unsigned long)entry.size(),entry.name());entry.close();++count;}dir.close();Serial.println("HP_SD_LIST_END");continue;}
-    if(!strcmp(line,"INFO"))Serial.printf("HP_INFO v0.8.0-dev MP24 160x128 keys=%d events=%lu i2cerr=%lu sd=%d modem=%d sim=%u heap=%u psram=%u wifi=%lu ble=%lu drops=%lu\n",mp24::keysReady,(unsigned long)mp24::keyEvents,(unsigned long)mp24::i2cErrors,mp24::cardReady,phone.state().online,unsigned(phone.state().sim),ESP.getFreeHeap(),ESP.getFreePsram(),(unsigned long)recon.wifiFrames,(unsigned long)recon.bleFrames,(unsigned long)radioDrops);
+    if(!strcmp(line,"INFO"))Serial.printf("HP_INFO v0.8.1-dev MP24 160x128 keys=%d events=%lu i2cerr=%lu sd=%d modem=%d sim=%u heap=%u psram=%u wifi=%lu ble=%lu drops=%lu\n",mp24::keysReady,(unsigned long)mp24::keyEvents,(unsigned long)mp24::i2cErrors,mp24::cardReady,phone.state().online,unsigned(phone.state().sim),ESP.getFreeHeap(),ESP.getFreePsram(),(unsigned long)recon.wifiFrames,(unsigned long)recon.bleFrames,(unsigned long)radioDrops);
     else if(!strcmp(line,"DISPLAY"))Serial.printf("HP_DISPLAY frames=%lu errors=%lu light=%d\n",(unsigned long)mp24::displayFrames,(unsigned long)mp24::displayErrors,mp24::lightReady);
     else if(!strcmp(line,"LIGHT")){mp24::backlight(true);Serial.printf("HP_LIGHT ready=%u\n",mp24::lightReady);}
     else if(!strcmp(line,"HEALTH"))Serial.printf("HP_HEALTH uptime=%lu stack_free=%u heap_ok=%d logging=%d log_bytes=%lu targets=%u\n",(unsigned long)now,unsigned(uxTaskGetStackHighWaterMark(nullptr)),heap_caps_check_integrity_all(false),logging,(unsigned long)(session?session.size():0),unsigned(recon.count(now)));
@@ -927,7 +989,7 @@ void setup(){
   if(!ready){Serial.println("HP_FAIL framebuffer");return;}
   irBegin();ledsStart();tonesBegin();musicBegin(preferences.getUChar("volume",35),preferences.getBool("repeat",false));
   auto& f=mp24::frame;f.fillSprite(TFT_BLACK);f.setSwapBytes(true);f.pushImage((160-bwmWidth)/2,7,bwmWidth,bwmHeight,bwmPixels);text(44,91,"HACKERPHONE");text(19,107,"Engineering preview",theme().muted);mp24::present();
-  storageBegin();wallpaperBegin(preferences);messagesBegin();message=preferences.getString("draft","");recipient=preferences.getString("draftto","");savedDraft=message;savedRecipient=recipient;mp24::modemBegin();delay(1200);Serial.println("HP_READY MP24 engineering preview 0.8.0-dev");
+  storageBegin();wallpaperBegin(preferences);messagesBegin();message=preferences.getString("draft","");recipient=preferences.getString("draftto","");savedDraft=message;savedRecipient=recipient;mp24::modemBegin();delay(1200);Serial.println("HP_READY MP24 engineering preview 0.8.1-dev");
 }
 void loop(){if(!ready){serialCommands(millis());delay(10);return;}uint32_t now=millis();mp24::modemPoll(phone,now);serialCommands(now);now=millis();key(mp24::key(now),now);if(securityActive&&(screen==Screen::Tools||screen==Screen::Attacks)){screen=Screen::Security;menu=securitySelection;}if(!shuttingDown)mp24::batteryTick(now);now=millis();
   auto pe=powerButton.update(mp24::powerPressed(),now);

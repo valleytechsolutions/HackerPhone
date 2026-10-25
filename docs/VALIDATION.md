@@ -1,5 +1,21 @@
 # Engineering validation
 
+## 2026-10-24 — 0.8.1 message and photo usability
+
+- Actual keypad checks cover visible View photo / Reply selections, A to open
+  the photo, B back to the same message and conversation, the new contact picker,
+  and both reply/contact selection opening the composer. No SMS was sent by
+  these UI checks. Conversations appear above draft and inbox-refresh controls.
+- A real photo-transfer start exercised the connecting/progress screen and its
+  visible Cancel download action. A cancelled the worker; data shutdown restored
+  115,200 baud and LTE registration. The previously saved image was preserved.
+  Framebuffer inspection confirmed readable action rows and progress spacing.
+- The final app reports zero I2C/display errors, a passing heap check and 9,404
+  bytes of loop-stack headroom. Application-only flashing passed hash verification.
+  Size: **1,985,584 bytes**; SHA-256:
+  `0d3dbf91ec8fe614f58fe07e98cf49224a323d9ed24f083480156b1dce3f9170`.
+
+
 ## 2026-10-24 — 0.8 chats, photos and customization
 
 - Forty-two native test groups pass, including GSM-7/UCS-2 inbox decoding,

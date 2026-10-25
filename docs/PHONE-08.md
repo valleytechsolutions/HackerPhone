@@ -8,8 +8,11 @@ It no longer says `IDLE` while the phone is available for calls.
 
 ## Messaging
 
-Open **Messages** for conversations, **Write message**, **Draft**, or **Refresh inbox**.
-Saved contacts supply names. Open a conversation to read messages or write a reply.
+In 0.8.1, **Messages** lists **New message**, conversations, the saved draft, and
+**Check new messages**, in that order. Use Up/Down and A to select; B goes back.
+New message opens a contact picker with an option to enter a number. Open a
+conversation to read messages or write a reply. Photo entries say `[Photo message]`.
+Back retains the message and conversation you were reading.
 In the composer, 2–9 use multi-tap letters, 0 inserts a space, 1 offers punctuation,
 `#` changes case, `*` commits the current letter, Left/Right moves the cursor,
 B erases, D returns to the chat with the draft retained, and A reviews the send.
@@ -41,8 +44,8 @@ as wallpaper**. On-device conversion supports files up to 1 MB and 4096 × 4096,
 progressive JPEG, GIF and PNG need conversion on the wallpaper page. The photo is
 center-cropped to the 160 × 86 home background, and the left menu remains opaque.
 Original photos are preserved. Open a JPEG or PNG in SD files to view it; press B
-to return. After downloading an MMS, press Right in the message to view the saved
-photo. PNG viewing supports non-interlaced images with up to 8 bits per channel,
+to return. After downloading an MMS, select **View photo** with A in the message.
+Choose **Reply** below it to write a response. PNG viewing supports non-interlaced images with up to 8 bits per channel,
 4096 × 4096 pixels and a 1 MB compressed file. PNG CRCs are checked, and only a
 preview plus one row are expanded in memory. The viewer fits the whole image;
 wallpaper conversion remains a separate action that center-crops it.
@@ -54,16 +57,18 @@ HackerPhone implements a bounded WAP Push notification and OMA multipart reader.
 At startup it queries `AT+QCFG="mms_rec_control"`; if MMS pushes are being discarded,
 it enables retention. This setting is persistent and is written only when needed.
 
-When a recognized picture notification arrives, open it and press `*` to download
-over Mint LTE. The client accepts only the exact supported Mint/T-Mobile MMSC hostnames,
+When a recognized picture notification arrives, open it, select **Download photo**
+and press A to download over Mint LTE. The client accepts only the exact supported Mint/T-Mobile MMSC hostnames,
 does not follow redirects, limits a complete message to 1 MB, and saves up to eight
 JPEG/PNG attachments under `/hackerphone/photos/`. The saved extension follows the
 actual image signature when carrier MIME metadata is wrong. A complete raw MMS is
 retained privately under `/hackerphone/messages/`. Incoming calls cancel a download.
 Downloads request 256 KB ranges and verify Content-Range offsets and totals;
 a server that ignores ranges is accepted only for an initial complete response.
-Transfers are bounded to eight requests and four minutes. Press D to cancel
-while a transfer is running. After success, Right opens the saved photo. Downloading or viewing a photo never
+Transfers are bounded to eight requests and four minutes. While downloading,
+select **Cancel download** with A to cancel. B returns to the conversation while
+the transfer continues. After success, select **View photo** with A. The previous
+Right-to-view and *-to-download shortcuts still work. Downloading or viewing a photo never
 changes the wallpaper; customization remains a separate Settings / SD-file action. Cellular data may remain on;
 it can be stopped in Settings → Cellular. No cloud relay or image upload is involved.
 
