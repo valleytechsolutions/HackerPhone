@@ -1,6 +1,6 @@
 # HackerPhone + Hacker Band
 
-Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.8.1 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
+Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.8.2 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
 
 **Hacker Band development has started in this same repository** for the owner's
 ESP32-C3 Maker Band. The first milestone provides tested portable clock,
@@ -24,7 +24,11 @@ The original 4 MB flash has been saved privately before any replacement. This bo
 
 Actual 160×128 framebuffer captures from the engineering sample, displayed at 2× size.
 
-## Current engineering build: 0.8.1 preview
+## Current engineering build: 0.8.2 preview
+
+The 0.8.2 update makes Matrix rain use the selected theme's logo, just like the
+plain Theme logo background. Biscuit Shop, Marauder and Valleytech keep their
+respective artwork and original colors.
 
 The 0.8.1 usability update adds visible Download / View / Reply photo actions,
 a direct contact picker for new messages, and Back navigation that retains your
@@ -38,7 +42,7 @@ starter pack includes 40,201 vendor allocations in HackerPhone's own format.
 Mint MMS receipt is experimental; see [0.8 controls and limits](docs/PHONE-08.md),
 [SD resources](docs/SD-RESOURCES.md), and [measured validation](docs/VALIDATION.md).
 
-<p><img src="docs/images/home-v08.png" width="320" alt="Matrix rain, Valleytech logo and LTE status"><img src="docs/images/findmybeep-v08.png" width="320" alt="FindMyBeep selections"></p>
+<p><img src="docs/images/home-v082.png" width="320" alt="Matrix rain, Valleytech logo and LTE status"><img src="docs/images/findmybeep-v08.png" width="320" alt="FindMyBeep selections"></p>
 
 ## Earlier 0.7 phone improvements
 

@@ -151,7 +151,7 @@ static void signalIndicator(uint32_t now){
   if(bars<0)text(103,4,"?",theme().muted);
   else if(!phone.state().online||!phone.state().registered()){f.drawLine(91,3,106,12,TFT_ORANGE);}
 }
-static void homeLogo(){
+static void homeLogo(bool overRain=false){
   const uint16_t* pixels=vtsPixels;int width=vtsWidth,height=vtsHeight;
   switch(theme().logo){
     case ThemeLogo::Bwm:pixels=bwmPixels;width=bwmWidth;height=bwmHeight;break;
@@ -159,7 +159,13 @@ static void homeLogo(){
     case ThemeLogo::Marauder:pixels=marauderPixels;width=marauderWidth;height=marauderHeight;break;
     default:break;
   }
-  mp24::frame.setSwapBytes(true);mp24::frame.pushImage(79+(80-width)/2,30+(86-height)/2,width,height,pixels);
+  if(overRain){
+    unsigned h=56,w=unsigned(width)*h/height;int x0=79+(80-w)/2,y0=30+(86-h)/2;
+    for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
+      uint16_t c=pgm_read_word(pixels+(y*height/h)*width+x*width/w);
+      if(c&0xf79e)mp24::frame.drawPixel(x0+x,y0+y,c);
+    }
+  }else{mp24::frame.setSwapBytes(true);mp24::frame.pushImage(79+(80-width)/2,30+(86-height)/2,width,height,pixels);}
 }
 static void header(const char* title){auto& f=mp24::frame;auto net=networkStatus();bool tx=attackStatus.active||lab.mode!=LabMode::Off||trackerLive.active;
   const char* state=tx?"TX ACTIVE":net.portal?"PORTAL":net.hotspot?"WiFi AP":net.connecting?"JOINING":net.connected?(net.busy?"NET SCAN":"WiFi STA"):storageStatus.recording?"REC PCAP":radioRunning?(radioBle?(bleActiveScan?"BLE ASK":"BLE RX"):"WiFi RX"):"";
@@ -584,7 +590,7 @@ static void render(uint32_t now){
   if(shuttingDown){header("POWER OFF");text(12,49,"Saving and stopping...");text(12,68,"Release red button",theme().accent);text(12,90,"USB may keep power on",theme().muted);mp24::present();return;}
   if(locked){f.fillSprite(TFT_BLACK);text(56,42,"LOCKED",theme().accent);text(14,65,"Tap red button to wake");if(volumeAt&&uint32_t(now-volumeAt)<1500)text(45,86,String("Volume ")+musicStatus().volume+"%");mp24::present();return;}
   if(screen==Screen::Home){
-    header("HACKERPHONE");wallpaperDraw(now);f.fillRect(0,30,79,86,theme().background);if(wallpaperMode()==1)homeLogo();
+    header("HACKERPHONE");wallpaperDraw(now);f.fillRect(0,30,79,86,theme().background);if(wallpaperMode()<2)homeLogo(wallpaperMode()==0);
     static const char* names[]={"Phone","Contacts","Messages","Security","Infrared","SD files","Settings","Hardware","Music"};
     for(int row=0,first=menu/6*6;row<6&&first+row<9;++row){int i=first+row;if(i==menu)f.fillRoundRect(2,33+row*13,75,12,2,theme().selection);else f.fillRect(2,33+row*13,75,12,theme().background);text(5,35+row*13,names[i]);}
     footer("A:Open  C:Home");
@@ -773,7 +779,7 @@ static void render(uint32_t now){
     wrap(5,91,irStatus.message,25,2);footer(irBusy()?"A/B:Stop C:Home":"L/R:Button B:IR menu");
   }
   else if(screen==Screen::Incoming){header(phone.state().call==Call::Ringing?"INCOMING CALL":"PHONE CALL");int found=contacts.find(phone.state().caller);if(found>=0)text(5,35,contacts.at(found)->name,theme().accent);wrap(5,49,phone.state().caller,24,2);text(5,80,phone.state().call==Call::Active?"Connected":phone.state().call==Call::Idle?"Call ended":phone.state().call==Call::Answering?"Answering...":phone.state().call==Call::Ending?"Ending...":"Ringing",theme().accent);text(5,99,String(phone.state().error).substring(0,25),theme().muted);footer("A:Answer B:End");}
-  else {header("ENGINEERING BUILD 0.8.1");text(5,35,String("Keys ")+(mp24::keysReady?"OK":"FAIL")+" / "+mp24::keyEvents);text(5,47,String("SD ")+(mp24::cardReady?"OK":"unavailable"));text(5,59,"Heap "+String(ESP.getFreeHeap()/1024)+"K");text(5,71,"PSRAM "+String(ESP.getFreePsram()/1024)+"K");text(5,83,"Modem "+String(phone.state().online?"OK":"starting/offline"));text(5,95,"WiFi "+String(recon.wifiFrames)+" BLE "+String(recon.bleFrames));footer("C:Home");}
+  else {header("ENGINEERING BUILD 0.8.2");text(5,35,String("Keys ")+(mp24::keysReady?"OK":"FAIL")+" / "+mp24::keyEvents);text(5,47,String("SD ")+(mp24::cardReady?"OK":"unavailable"));text(5,59,"Heap "+String(ESP.getFreeHeap()/1024)+"K");text(5,71,"PSRAM "+String(ESP.getFreePsram()/1024)+"K");text(5,83,"Modem "+String(phone.state().online?"OK":"starting/offline"));text(5,95,"WiFi "+String(recon.wifiFrames)+" BLE "+String(recon.bleFrames));footer("C:Home");}
   if(notice.length()&&uint32_t(now-noticeAt)<2500){f.fillRect(0,101,160,14,theme().selection);text(3,104,notice.substring(0,26),TFT_YELLOW);}
   if(volumeAt&&uint32_t(now-volumeAt)<1500){f.fillRoundRect(20,90,120,22,4,TFT_BLACK);text(35,97,String("Volume ")+musicStatus().volume+"%",theme().accent);}
   mp24::present();
@@ -812,7 +818,7 @@ static void serialCommands(uint32_t now){
     if(!strcmp(line,"PHONE REPLY")){const auto& d=phone.diagnostic();Serial.printf("HP_PHONE_REPLY outcome=%u truncated=%u command=%s\n",unsigned(d.outcome),d.truncated,d.command);Serial.print(d.reply);Serial.println("HP_PHONE_REPLY_END");continue;}
     if(!strcmp(line,"SD INFO")){Serial.printf("HP_SD ready=%u type=%u card_bytes=%llu\n",mp24::cardReady,mp24::cardReady?SD.cardType():0,mp24::cardReady?(unsigned long long)SD.cardSize():0ull);continue;}
     if(!strncmp(line,"SD LIST ",8)){const char* path=line+8;if(!mp24::cardReady||!(safeSdPath(path)||!strcmp(path,"/"))){Serial.println("HP_ERROR SD path");continue;}File dir=SD.open(path);if(!dir||!dir.isDirectory()){Serial.println("HP_ERROR SD directory");continue;}unsigned count=0;while(count<32){File entry=dir.openNextFile();if(!entry)break;Serial.printf("HP_SD_ENTRY dir=%u bytes=%lu name=%s\n",entry.isDirectory(),(unsigned long)entry.size(),entry.name());entry.close();++count;}dir.close();Serial.println("HP_SD_LIST_END");continue;}
-    if(!strcmp(line,"INFO"))Serial.printf("HP_INFO v0.8.1-dev MP24 160x128 keys=%d events=%lu i2cerr=%lu sd=%d modem=%d sim=%u heap=%u psram=%u wifi=%lu ble=%lu drops=%lu\n",mp24::keysReady,(unsigned long)mp24::keyEvents,(unsigned long)mp24::i2cErrors,mp24::cardReady,phone.state().online,unsigned(phone.state().sim),ESP.getFreeHeap(),ESP.getFreePsram(),(unsigned long)recon.wifiFrames,(unsigned long)recon.bleFrames,(unsigned long)radioDrops);
+    if(!strcmp(line,"INFO"))Serial.printf("HP_INFO v0.8.2-dev MP24 160x128 keys=%d events=%lu i2cerr=%lu sd=%d modem=%d sim=%u heap=%u psram=%u wifi=%lu ble=%lu drops=%lu\n",mp24::keysReady,(unsigned long)mp24::keyEvents,(unsigned long)mp24::i2cErrors,mp24::cardReady,phone.state().online,unsigned(phone.state().sim),ESP.getFreeHeap(),ESP.getFreePsram(),(unsigned long)recon.wifiFrames,(unsigned long)recon.bleFrames,(unsigned long)radioDrops);
     else if(!strcmp(line,"DISPLAY"))Serial.printf("HP_DISPLAY frames=%lu errors=%lu light=%d\n",(unsigned long)mp24::displayFrames,(unsigned long)mp24::displayErrors,mp24::lightReady);
     else if(!strcmp(line,"LIGHT")){mp24::backlight(true);Serial.printf("HP_LIGHT ready=%u\n",mp24::lightReady);}
     else if(!strcmp(line,"HEALTH"))Serial.printf("HP_HEALTH uptime=%lu stack_free=%u heap_ok=%d logging=%d log_bytes=%lu targets=%u\n",(unsigned long)now,unsigned(uxTaskGetStackHighWaterMark(nullptr)),heap_caps_check_integrity_all(false),logging,(unsigned long)(session?session.size():0),unsigned(recon.count(now)));
@@ -989,7 +995,7 @@ void setup(){
   if(!ready){Serial.println("HP_FAIL framebuffer");return;}
   irBegin();ledsStart();tonesBegin();musicBegin(preferences.getUChar("volume",35),preferences.getBool("repeat",false));
   auto& f=mp24::frame;f.fillSprite(TFT_BLACK);f.setSwapBytes(true);f.pushImage((160-bwmWidth)/2,7,bwmWidth,bwmHeight,bwmPixels);text(44,91,"HACKERPHONE");text(19,107,"Engineering preview",theme().muted);mp24::present();
-  storageBegin();wallpaperBegin(preferences);messagesBegin();message=preferences.getString("draft","");recipient=preferences.getString("draftto","");savedDraft=message;savedRecipient=recipient;mp24::modemBegin();delay(1200);Serial.println("HP_READY MP24 engineering preview 0.8.1-dev");
+  storageBegin();wallpaperBegin(preferences);messagesBegin();message=preferences.getString("draft","");recipient=preferences.getString("draftto","");savedDraft=message;savedRecipient=recipient;mp24::modemBegin();delay(1200);Serial.println("HP_READY MP24 engineering preview 0.8.2-dev");
 }
 void loop(){if(!ready){serialCommands(millis());delay(10);return;}uint32_t now=millis();mp24::modemPoll(phone,now);serialCommands(now);now=millis();key(mp24::key(now),now);if(securityActive&&(screen==Screen::Tools||screen==Screen::Attacks)){screen=Screen::Security;menu=securitySelection;}if(!shuttingDown)mp24::batteryTick(now);now=millis();
   auto pe=powerButton.update(mp24::powerPressed(),now);

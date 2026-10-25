@@ -4,7 +4,6 @@
 #include "storage_service.h"
 #include "capture_format.h"
 #include "device_controls.h"
-#include "logo_assets.h"
 #include "sms_inbox.h"
 #include <jpeg_decoder.h>
 #include <PNGdec.h>
@@ -17,7 +16,7 @@ static uint32_t touch=0;
 unsigned wallpaperMode(){return mode;}
 const char* wallpaperSelectedPath(){return chosen.c_str();}
 unsigned wallpaperCount(){return count+2;}
-String wallpaperName(unsigned i){return i==0?"Matrix rain + VTS":i==1?"Theme logo":i<count+2?paths[i-2].substring(paths[i-2].lastIndexOf('/')+1):"";}
+String wallpaperName(unsigned i){return i==0?"Matrix + theme logo":i==1?"Theme logo":i<count+2?paths[i-2].substring(paths[i-2].lastIndexOf('/')+1):"";}
 void wallpaperList(){count=0;if(!mp24::cardReady)return;File dir=SD.open("/hackerphone/wallpapers");if(!dir)return;while(count<24){File f=dir.openNextFile();if(!f)break;String name=f.name();if(!f.isDirectory()&&name.endsWith(".hpw")&&f.size()==WallpaperBytes){name=name.substring(name.lastIndexOf('/')+1);paths[count++]=String("/hackerphone/wallpapers/")+name;}f.close();}dir.close();}
 static bool load(const char* path){
  if(!mp24::cardReady||!path||!safeSdPath(path)||strncmp(path,"/hackerphone/wallpapers/",24)||strlen(path)>140)return false;
@@ -111,8 +110,5 @@ void wallpaperDraw(uint32_t now){
  f.fillRect(79,30,81,86,TFT_BLACK);
  const char* glyphs="0123456789ABCDEF:<>";uint32_t tick=now/130;
  for(unsigned column=0;column<13;++column){unsigned head=(tick*(1+column%3)+column*11)%20;for(unsigned row=0;row<10;++row){unsigned age=(head+20-row)%20;if(age>7)continue;uint16_t color=age==0?0xbff7:age<3?0x07e0:age<5?0x03e0:0x0180;if(touch&&uint32_t(now-touch)<600&&age<3)color=0xdfff;f.setTextColor(color,TFT_BLACK);char s[2]={glyphs[(tick/3+column*7+row*11)%18],0};f.drawString(s,80+column*6,31+row*8,1);}}
- // Pixel transparency leaves the rain visible around the existing VTS mark.
- unsigned h=56,w=vtsWidth*h/vtsHeight;int x0=79+(80-w)/2,y0=45;
- for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){uint16_t c=pgm_read_word(vtsPixels+(y*vtsHeight/h)*vtsWidth+x*vtsWidth/w);if(c&0xf79e)f.drawPixel(x0+x,y0+y,0xaff5);}
 }
 }

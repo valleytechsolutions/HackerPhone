@@ -33,7 +33,13 @@ still lives in NVS. Calls take priority over further inbox work.
 
 ## Wallpapers and photos
 
-**Settings → Wallpaper** offers Matrix rain, the current theme's logo, and up to
+**Settings → Theme** selects both the colors and home logo. In 0.8.2, the logo
+follows the theme over Matrix rain as well as on the plain logo background:
+Valleytech for VTS Red/Matrix, Biscuit Shop for Biscuit Shop, Marauder for Marauder,
+and BWM for Dragon/Green Radar/Black & Gold. An explicitly selected SD wallpaper
+remains a separate choice.
+
+**Settings → Wallpaper** offers Matrix + theme logo, Theme logo, and up to
 24 `.hpw` images on SD. The [wallpaper page](https://valleytech-hackerphone.pages.dev/customize.html)
 converts PNG/JPEG/WebP locally, previews the crop and sends a new file over USB.
 It uses the running application, not flash mode. Full-file CRC and atomic rename

@@ -1,5 +1,19 @@
 # Engineering validation
 
+## 2026-10-24 — 0.8.2 theme logos on Matrix rain
+
+- All seven themes were checked on the connected phone with both Matrix rain
+  and the plain logo background. Visible logo pixels matched the existing
+  theme-specific assets; Biscuit Shop and Marauder were visually inspected.
+  The owner's selected Marauder theme and Matrix background were restored.
+- The application uses one logo selector for both backgrounds, retains the
+  supplied artwork/colors and leaves custom SD wallpapers separately selectable.
+  Heap integrity passed with 9,404 bytes of loop-stack headroom; LTE remained
+  registered with no modem command timeouts.
+- Application-only flash verified: **1,973,248 bytes**, SHA-256
+  `4e65d7b92ffa6ae1f58f0c0dbcc1042daa3be13f83cdc6bdca57f7a082d67cd9`.
+
+
 ## 2026-10-24 — 0.8.1 message and photo usability
 
 - On-device navigation checks cover visible View photo / Reply selections, A to open
