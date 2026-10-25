@@ -34,7 +34,7 @@
   requests. At 230,400 baud, the final sample downloaded the complete 946,628-byte
   MMS and saved its 946,165-byte PNG in about 50 seconds. The carrier mislabeled
   that PNG as JPEG; a synthetic regression test now covers signature-based
-  extension selection. The actual 1445 × 1089 image opened on the phone, and all
+  extension selection. The actual 1445 Ã— 1089 image opened on the phone, and all
   9,804 sampled preview pixels matched the original. Matrix wallpaper remained
   selected. Heap integrity passed with 8,844 bytes of loop-stack headroom.
   Stopping data restored 115,200 baud and online/SIM-ready/LTE registration, with

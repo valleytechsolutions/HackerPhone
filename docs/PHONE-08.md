@@ -43,7 +43,7 @@ center-cropped to the 160 × 86 home background, and the left menu remains opaqu
 Original photos are preserved. Open a JPEG or PNG in SD files to view it; press B
 to return. After downloading an MMS, press Right in the message to view the saved
 photo. PNG viewing supports non-interlaced images with up to 8 bits per channel,
-4096 � 4096 pixels and a 1 MB compressed file. PNG CRCs are checked, and only a
+4096 × 4096 pixels and a 1 MB compressed file. PNG CRCs are checked, and only a
 preview plus one row are expanded in memory. The viewer fits the whole image;
 wallpaper conversion remains a separate action that center-crops it.
 
