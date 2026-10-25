@@ -2,7 +2,7 @@
 
 ## 2026-10-24 — 0.8.1 message and photo usability
 
-- Actual keypad checks cover visible View photo / Reply selections, A to open
+- On-device navigation checks cover visible View photo / Reply selections, A to open
   the photo, B back to the same message and conversation, the new contact picker,
   and both reply/contact selection opening the composer. No SMS was sent by
   these UI checks. Conversations appear above draft and inbox-refresh controls.
