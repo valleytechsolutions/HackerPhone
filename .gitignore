@@ -16,3 +16,4 @@ private/
 .env.*
 !web/firmware/hackerphone-0.8.0-faf9e0c3.bin
 !web/firmware/hackerphone-0.8.1-0d3dbf91.bin
+!web/firmware/hackerphone-0.8.2-4e65d7b9.bin
