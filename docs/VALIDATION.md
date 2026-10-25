@@ -45,6 +45,14 @@
 - The public SD pack is generated from the pinned public IEEE CSV mirror, with
   40,201 converted allocation records and SHA-256 provenance. It is built from an
   explicit public staging list, never from the owner's card or recovery folder.
+- The 2,090,468-byte vendor database uploaded with matching CRC32 `05e511eb`;
+  after restart the device loaded all 40,201 records. USB upload chunks are now
+  coalesced into 4 KB SD writes. A deliberately incorrect CRC was rejected and
+  left no committed file. The final restart retained LTE registration, the saved
+  photo opened with Right from its conversation, Matrix stayed selected, and
+  display errors remained zero.
+- Final 0.8 application: **1,983,856 bytes**, SHA-256
+  `faf9e0c37305fbfb7cb8714ffbb5227d640f148e68cc0deede5d1b44d76266b2`.
 - Each development update checked the connected S3 and original private recovery
   image, wrote only the app at 0x10000, and passed esptool hash verification.
   Bootloader, partitions and SD formatting were not changed. Two-way speech was

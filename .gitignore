@@ -14,3 +14,4 @@ private/
 *.log
 .env
 .env.*
+!web/firmware/hackerphone-0.8.0-faf9e0c3.bin

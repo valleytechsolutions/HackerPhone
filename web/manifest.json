@@ -1,20 +1,24 @@
 {
   "name": "HackerPhone",
-  "version": "0.7.0 engineering preview",
-  "sourceCommit": "2b972f7234f142ec1a493ca0eedb8033c7ed5c8e",
+  "version": "0.8.0 engineering preview",
+  "sourceCommit": "9dd570992a10b3e8f8ac83331ce5c612f64d1955",
   "chip": "ESP32-S3",
   "flashBytes": 4194304,
   "appOffset": 65536,
   "appLimit": 3014656,
-  "file": "firmware/hackerphone-0.7.0-ffbdc4ac.bin",
-  "size": 1904672,
-  "sha256": "ffbdc4ac7a6807d798815b45529a87a9d3f7f9549119a077766f71e3bca6ace0",
+  "file": "firmware/hackerphone-0.8.0-faf9e0c3.bin",
+  "size": 1983856,
+  "sha256": "faf9e0c37305fbfb7cb8714ffbb5227d640f148e68cc0deede5d1b44d76266b2",
   "bootloaderSha256": "df12a052ddd4b03acd7f4aa2811fd8d77ec3c7a89e56f275eb716643a93c57f4",
   "partitionSha256": "af9d6b5bdd95530e6607033b0014fc060e2597bc69d50f63081f5857d67dd2c4",
   "previousReleases": [
     {
       "size": 1885856,
       "sha256": "ceb7ef73de25b7220ed98c986795fed44169084a087093f5bd18479d67e37991"
+    },
+    {
+      "size": 1904672,
+      "sha256": "ffbdc4ac7a6807d798815b45529a87a9d3f7f9549119a077766f71e3bca6ace0"
     }
   ]
 }
