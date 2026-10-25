@@ -8,6 +8,12 @@ by the owner. Setup and remaining limits are in [cellular controls](CELLULAR.md)
 The [0.7 phone controls](PHONE-07.md) add saved contacts, signal bars and the new
 WiFi/Bluetooth security navigation.
 
+The [0.8 controls](PHONE-08.md) add SMS conversations, saved drafts, Matrix rain,
+SD wallpapers and a photo viewer. Choose **Settings → Wallpaper → Theme logo**
+for the original per-theme artwork. Matrix rain and SD images are separate choices.
+The header hides the inactive radio-tools label; signal strength and LTE registration
+remain separate indicators.
+
 ## Side controls
 
 - Volume up/down: 5% steps, with repeat after a half-second hold. The master level
@@ -26,7 +32,7 @@ Open **Settings → Theme** and press **A** to cycle the saved appearance. Press
 the VTS logo; Dragon, Green Radar and Black & Gold use BWM; Biscuit Shop and
 Marauder have their supplied Biscuit and JCMK logos. The original four indices
 are preserved, with the two new choices appended. The boot logo stays BWM.
-The USB command `THEME 0` through `THEME 5` selects the same six choices.
+The USB command `THEME 0` through `THEME 6` selects the seven choices, including the new Matrix palette.
 
 <p><img src="images/home-theme-vts.png" width="240" alt="VTS Red home with VTS logo and charging indicator"> <img src="images/home-theme-bwm.png" width="240" alt="Dragon home with BWM logo"> <img src="images/home-theme-biscuit.png" width="240" alt="Biscuit Shop home with its supplied logo"> <img src="images/home-theme-marauder.png" width="240" alt="Marauder home with JCMK logo"></p>
 

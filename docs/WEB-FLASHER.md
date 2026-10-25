@@ -7,18 +7,18 @@ installer in a separate tab so USB access does not depend on an embedded frame.
 
 ## Supported release
 
-This is **0.7 engineering preview**, for the supported **MakerPhone 2 / MP24
+This is **0.8 engineering preview**, for the supported **MakerPhone 2 / MP24
 4 MB ESP32-S3 engineering sample**. It is not a universal MakerPhone image or a
 daily-use reliability certification. No Maker Band binary is offered.
 
 The published application's source commit is recorded in `web/manifest.json`.
-The 0.7 contacts/signal/security application is 1,904,672 bytes, SHA-256
-`ffbdc4ac7a6807d798815b45529a87a9d3f7f9549119a077766f71e3bca6ace0`.
+The 0.8 application size and SHA-256 are also recorded in that manifest.
+The installer verifies them before writing.
 This file is an application produced by the public build, not a recovery dump.
 
 ## Installation
 
-1. End calls, disable the hotspot and close other serial monitors/flashers.
+1. End calls, turn off cellular data and the hotspot in Settings, and close other serial monitors/flashers.
 2. Confirm the physical board and connect its USB serial port. The installer
    checks ESP32-S3 identity, 4 MB flash, disabled security/encryption, and hashes
    of the supported bootloader region and complete partition-table sector.
@@ -34,7 +34,7 @@ This file is an application produced by the public build, not a recovery dump.
 
 The flasher accepts the supported factory application (`makerphone_mp24`) or
 this exact published HackerPhone application or the explicitly fingerprinted
-0.6 release (1,885,856 bytes). Unknown applications, interrupted
+0.6 (1,885,856 bytes) and 0.7 (1,904,672 bytes) releases. Unknown applications, interrupted
 images and different hardware profiles stop the flow. A new release must
 explicitly account for migration from earlier supported HackerPhone builds.
 An ESP32 chip name alone is never treated as proof of board identity.
@@ -43,6 +43,15 @@ The website uploads no backup or device contents. Downloaded recovery files stay
 on the user's computer. The bootloader, partition table, NVS, PHY, SPIFFS and
 coredump regions are checksum-compared after writing; SD is not accessed.
 Normal firmware operation can update settings and logs after reboot.
+
+## Wallpapers and SD resources
+
+After installing 0.8, use the **Wallpapers & SD** tab to convert a photo locally,
+download it, or send it to the running phone. Close the firmware installer's USB
+connection first. The wallpaper uploader checks firmware/SD/call state, creates
+a new file, verifies its CRC and selects it only after commit. It does not enter
+the bootloader or write flash. The same tab includes the public SD starter pack.
+See [0.8 controls](PHONE-08.md) and [SD resources](SD-RESOURCES.md).
 
 ## Interrupted install or recovery
 
@@ -66,7 +75,8 @@ wrong-device/profile/security gates, missing/corrupt backups, image corruption,
 device swaps/disconnects, concurrency, write failures and read-back failures.
 It also checks the published application's SHA-256 and the bundled S3 stub.
 The 0.7 upgrade path adds immutable previous-release size/hash fingerprints;
-25 tests pass, including rejecting a modified old image.
+The combined 30 installer/wallpaper tests pass, including rejecting a modified
+old image and refusing corrupt, cancelled or incompatible wallpaper transfers.
 
 A staging directory built by `tools/build_static_site.py` is deployed to Cloudflare Pages, in the existing
 Valleytech account's `valleytech-hackerphone` Direct Upload project. GitHub Actions

@@ -121,7 +121,7 @@ Key key(uint32_t now){
 void present(){displayPresent(frame.getPointer());}
 bool ModemTransport::write(const char* p,size_t n){if(hackerphone::cellularOwnsModem())return hackerphone::cellularWrite(p,n);return modem.write(reinterpret_cast<const uint8_t*>(p),n)==n;}
 void modemReleaseUart(){modem.end();}
-void modemResumeUart(){modem.setRxBufferSize(2048);modem.begin(115200,SERIAL_8N1,18,17);}
+void modemResumeUart(uint32_t baud){modem.setRxBufferSize(2048);modem.begin(baud,SERIAL_8N1,18,17);}
 void modemBegin(){
   // Pins recovered from the sample's UART1 configuration, not original Ringo.
   gpio_set_level(GPIO_NUM_12,0);pinMode(12,OUTPUT);gpio_set_level(GPIO_NUM_16,0);pinMode(16,OUTPUT);
@@ -130,14 +130,24 @@ void modemBegin(){
 }
 void modemPoll(hackerphone::PhoneCore& phone,uint32_t now){
   if(hackerphone::cellularOwnsModem()){hackerphone::cellularPoll(phone,now);return;}
-  static bool begun=false,pulsed=false,pulsing=false,probeSent=false;
-  static uint32_t bootAt=now,pulseAt=0;static char probe[160]{};static size_t used=0;
+  static bool begun=false,pulsed=false,pulsing=false,probeSent=false,fastTried=false;
+  static uint32_t bootAt=now,pulseAt=0,probeAt=0,baud=115200;static char probe[160]{};static size_t used=0;
   uint8_t data[192];size_t n=0;
   while(modem.available()&&n<sizeof(data))data[n++]=uint8_t(modem.read());
   if(!begun){
-    if(!probeSent){modem.print("AT\r");probeSent=true;}
-    for(size_t i=0;i<n;++i){char c=char(data[i]);if(c=='\n'||used+1>=sizeof(probe)){probe[used]=0;if(strstr(probe,"OK")||strstr(probe,"RDY")){begun=true;phone.begin(now);}used=0;}else if(c!='\r')probe[used++]=c;}
-    if(!begun&&!pulsed&&uint32_t(now-bootAt)>3500){pulsed=pulsing=true;pulseAt=now;digitalWrite(12,HIGH);}
+    if(!probeSent||(!pulsing&&uint32_t(now-probeAt)>500)){modem.print("AT\r");probeSent=true;probeAt=now;}
+    for(size_t i=0;i<n;++i){char c=char(data[i]);if(c=='\n'||used+1>=sizeof(probe)){probe[used]=0;if(!strcmp(probe,"OK")||!strcmp(probe,"RDY")){
+      if(baud==230400){
+        // A warm MCU restart can leave EG91 at its temporary data rate.
+        // Normalize the two rates used by this firmware before phone startup.
+        modem.print("AT+IPR=115200\r");modem.flush();modem.updateBaudRate(115200);baud=115200;probeSent=false;
+        Serial.println("HP_MODEM restored_control_baud=115200");used=0;break;
+      }
+      begun=true;phone.begin(now);
+    }used=0;}else if(c!='\r')probe[used++]=c;}
+    if(!begun&&!fastTried&&uint32_t(now-bootAt)>1500){fastTried=true;baud=230400;modem.updateBaudRate(baud);used=0;probeSent=false;Serial.println("HP_MODEM probe_baud=230400");}
+    if(!begun&&baud==230400&&uint32_t(now-bootAt)>3500){baud=115200;modem.updateBaudRate(baud);used=0;probeSent=false;}
+    if(!begun&&!pulsed&&uint32_t(now-bootAt)>5500){pulsed=pulsing=true;pulseAt=now;digitalWrite(12,HIGH);}
     if(pulsing&&uint32_t(now-pulseAt)>=2500){digitalWrite(12,LOW);pulsing=false;modem.print("AT\r");}
     if(!begun&&!pulsing&&uint32_t(now-bootAt)>10000&&uint32_t(now-pulseAt)>3000){modem.print("AT\r");pulseAt=now;}
   }else {phone.feed(data,n,now);phone.tick(now);}

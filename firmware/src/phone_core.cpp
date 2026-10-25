@@ -24,14 +24,22 @@ bool validNumber(const char* p) {
   return n>0;
 }
 
-// UCS-2 PDU keeps quotes, newlines and Ctrl-Z out of the AT command stream.
-// A single message supports 70 BMP codepoints. No truncation or silent splitting.
+// GSM-7 for ordinary ASCII, UCS-2 otherwise; never truncate or split a send.
 Request encodeSms(const char* destination,const char* utf8,SmsPdu& out) {
   out={};
   if(!validNumber(destination)||!utf8||!*utf8)return Request::Invalid;
-  uint8_t text[140]{};size_t used=0;
+  uint8_t text[140]{};size_t used=0;uint8_t septets[320]{};unsigned septetCount=0;bool gsm7=true;
+  for(const unsigned char* c=reinterpret_cast<const unsigned char*>(utf8);*c;++c){
+    unsigned value=*c;int ext=-1;
+    switch(value){case '^':ext=20;break;case '{':ext=40;break;case '}':ext=41;break;case '\\':ext=47;break;case '[':ext=60;break;case '~':ext=61;break;case ']':ext=62;break;case '|':ext=64;break;case '@':value=0;break;case '$':value=2;break;case '_':value=17;break;}
+    if((*c<32&&*c!=10&&*c!=13)||*c>=127||*c=='`'){gsm7=false;break;}
+    if(septetCount+2>sizeof(septets))return Request::TooLong;
+    if(ext>=0){septets[septetCount++]=27;value=ext;}septets[septetCount++]=value;
+  }
+  if(gsm7&&septetCount>160)return Request::TooLong;
+  if(gsm7){for(unsigned i=0;i<septetCount;++i){unsigned bit=i*7;text[bit/8]|=septets[i]<<(bit%8);if(bit%8>1)text[bit/8+1]|=septets[i]>>(8-bit%8);}used=(septetCount*7+7)/8;}
   const auto* p=reinterpret_cast<const uint8_t*>(utf8);
-  while(*p) {
+  while(!gsm7&&*p) {
     uint32_t cp=0;unsigned extra=0;uint32_t minimum=0;
     uint8_t lead=*p++;
     if(lead<0x80)cp=lead;
@@ -52,11 +60,11 @@ Request encodeSms(const char* destination,const char* utf8,SmsPdu& out) {
   bytes[n++]=1; // SMS-SUBMIT, no validity period or status-report request.
   bytes[n++]=0;bytes[n++]=uint8_t(len);bytes[n++]=international?0x91:0x81;
   for(size_t i=0;i<len;i+=2)bytes[n++]=uint8_t((digits[i]-'0')|((i+1<len?digits[i+1]-'0':15)<<4));
-  bytes[n++]=0;bytes[n++]=8;bytes[n++]=uint8_t(used);
+  bytes[n++]=0;bytes[n++]=gsm7?0:8;bytes[n++]=uint8_t(gsm7?septetCount:used);
   memcpy(bytes+n,text,used);n+=used;
   const char* hex="0123456789ABCDEF";
   for(size_t i=0;i<n;++i){out.hex[2*i]=hex[bytes[i]>>4];out.hex[2*i+1]=hex[bytes[i]&15];}
-  out.hex[n*2]=0;out.tpduBytes=uint16_t(n-1);out.characters=uint8_t(used/2);
+  out.hex[n*2]=0;out.tpduBytes=uint16_t(n-1);out.characters=uint8_t(gsm7?strlen(utf8):used/2);
   return Request::Accepted;
 }
 
@@ -65,9 +73,9 @@ int PhoneState::signalBars(uint32_t now) const {
   if(!signalKnown||uint32_t(now-signalAt)>60000)return -1;
   return signalDbm>=-81?4:signalDbm>=-91?3:signalDbm>=-101?2:signalDbm>=-109?1:0;
 }
-bool PhoneCore::busy() const { return suspended_||active_!=Cmd::None||queued_!=Cmd::None||settling_||initStep_<5; }
+bool PhoneCore::busy() const { return suspended_||active_!=Cmd::None||queued_!=Cmd::None||settling_||initStep_<InitSteps; }
 bool PhoneCore::backgroundCommand() const {
-  return active_==Cmd::SimQuery||active_==Cmd::RegQuery||active_==Cmd::Signal||active_==Cmd::Calls;
+  return active_==Cmd::SimQuery||active_==Cmd::RegQuery||active_==Cmd::Signal||active_==Cmd::Calls||active_==Cmd::InboxMode||active_==Cmd::InboxStore||active_==Cmd::InboxList;
 }
 Request PhoneCore::callCommand(Cmd kind,const char* text,uint32_t now){
   if(active_!=Cmd::None){queued_=kind;copy(queuedText_,sizeof(queuedText_),text);return Request::Accepted;}
@@ -75,6 +83,8 @@ Request PhoneCore::callCommand(Cmd kind,const char* text,uint32_t now){
 }
 void PhoneCore::error(const char* text){copy(state_.error,sizeof(state_.error),text);}
 void PhoneCore::begin(uint32_t now) {
+  mmsRetention_=-1;mmsRetentionChanged_=false;
+  if(inboxOutcome_==Outcome::Pending)inboxOutcome_=Outcome::Failed;inboxPdu_=false;
   auto previousSms=state_.smsOutcome;state_={};state_.smsOutcome=previousSms==Outcome::Pending?Outcome::Uncertain:previousSms;
   active_=queued_=Cmd::None;started_=true;initStep_=0;pollStep_=0;recoverAllowed_=true;
   lineSize_=0;discard_=false;settling_=false;pollAt_=now;tick(now);
@@ -88,7 +98,7 @@ bool PhoneCore::command(Cmd kind,const char* text,uint32_t now,uint32_t timeout)
 }
 Request PhoneCore::inspect(const char* text,uint32_t now){
   static const char* queries[]={"AT","ATI","AT+CGMR","AT+CFUN?","AT+CPIN?","AT+CEREG?","AT+CREG?","AT+CGREG?","AT+CSQ","AT+COPS?","AT+CGATT?","AT+CGDCONT?","AT+QNWINFO","AT+QENG=\"servingcell\"","AT+QCFG=\"nwscanmode\"","AT+QCFG=\"band\"","AT+QCFG=\"ims\"","AT+QMBNCFG=\"List\"","AT+QIACT?","AT+QGPS?","AT+QGPSLOC?","AT+CCLK?","AT+QDAI?","AT+QDAI=?","AT+QAUDMOD?","AT+CEER","AT+CIREG?","AT+QGPSLOC=2"};
-  bool allowed=false;for(const char* query:queries)if(text&&!strcmp(text,query)){allowed=true;break;}
+  bool allowed=text&&(!strcmp(text,"AT+QCFG=\"mms_rec_control\"")||!strcmp(text,"AT+CNMI?")||!strcmp(text,"AT+CPMS?"));for(const char* query:queries)if(text&&!strcmp(text,query)){allowed=true;break;}
   if(!allowed)return Request::Invalid;
   return diagnosticCommand(text,now);
 }
@@ -130,9 +140,9 @@ void PhoneCore::tick(uint32_t now) {
     if(recoverAllowed_&&uint32_t(now-settleAt_)>=5000){settling_=false;resyncSeen_=false;command(Cmd::Resync,"AT+CMEE?",now,2000);}
     return;
   }
-  if(initStep_<5) {
-    static const Cmd kinds[]={Cmd::Probe,Cmd::Echo,Cmd::Errors,Cmd::Clip,Cmd::SmsNotice};
-    static const char* texts[]={"AT","ATE0","AT+CMEE=2","AT+CLIP=1","AT+CNMI=2,1,0,0,0"};
+  if(initStep_<InitSteps) {
+    static const Cmd kinds[]={Cmd::Probe,Cmd::Echo,Cmd::Errors,Cmd::Clip,Cmd::SmsNotice,Cmd::MmsRetentionQuery};
+    static const char* texts[]={"AT","ATE0","AT+CMEE=2","AT+CLIP=1","AT+CNMI=2,1,0,0,0","AT+QCFG=\"mms_rec_control\""};
     command(kinds[initStep_],texts[initStep_],now);return;
   }
   if(queued_!=Cmd::None){
@@ -159,7 +169,7 @@ Request PhoneCore::available() const {
 }
 Request PhoneCore::dial(const char* number,uint32_t now) {
   if(!validNumber(number))return Request::Invalid;
-  if(suspended_||settling_||initStep_<5||queued_!=Cmd::None||(active_!=Cmd::None&&!backgroundCommand()))return Request::Busy;
+  if(suspended_||settling_||initStep_<InitSteps||queued_!=Cmd::None||(active_!=Cmd::None&&!backgroundCommand()))return Request::Busy;
   if(state_.sim!=Sim::Ready)return Request::NoSim;
   if(!state_.registered()||!state_.online)return Request::NoNetwork;
   if(state_.call!=Call::Idle)return Request::Busy;
@@ -169,12 +179,12 @@ Request PhoneCore::dial(const char* number,uint32_t now) {
   return callCommand(Cmd::Dial,text,now);
 }
 Request PhoneCore::answer(uint32_t now) {
-  if(suspended_||settling_||initStep_<5||queued_!=Cmd::None||(active_!=Cmd::None&&!backgroundCommand()))return Request::Busy;
+  if(suspended_||settling_||initStep_<InitSteps||queued_!=Cmd::None||(active_!=Cmd::None&&!backgroundCommand()))return Request::Busy;
   if(state_.call!=Call::Ringing)return Request::Invalid;
   state_.call=Call::Answering;state_.callOutcome=Outcome::Pending;error("");return callCommand(Cmd::Answer,"ATA",now);
 }
 Request PhoneCore::hangup(uint32_t now) {
-  if(suspended_||settling_||initStep_<5)return Request::Busy;
+  if(suspended_||settling_||initStep_<InitSteps)return Request::Busy;
   if(state_.call==Call::Idle)return Request::Invalid;
   if(queued_==Cmd::Hangup||active_==Cmd::Hangup)return Request::Accepted;
   if(queued_==Cmd::Dial){queued_=Cmd::None;state_.call=Call::Idle;state_.caller[0]=0;state_.callOutcome=Outcome::Accepted;return Request::Accepted;}
@@ -190,6 +200,12 @@ Request PhoneCore::sendSms(const char* number,const char* text,uint32_t now) {
   state_.smsOutcome=Outcome::Pending;smsAck_=false;error("");
   return command(Cmd::SmsMode,"AT+CMGF=0",now)?Request::Accepted:Request::TransportError;
 }
+Request PhoneCore::readInbox(uint32_t now){
+  if(busy()||state_.phonePriority())return Request::Busy;
+  if(state_.sim!=Sim::Ready)return Request::NoSim;
+  inboxOutcome_=Outcome::Pending;inboxDecoded_=inboxRejected_=0;inboxPdu_=inboxMe_=false;
+  return command(Cmd::InboxMode,"AT+CMGF=0",now)?Request::Accepted:Request::TransportError;
+}
 void PhoneCore::abort(uint32_t now,const char* reason,bool uncertain) {
   Cmd previous=active_;
   if(queued_!=Cmd::None){queued_=Cmd::None;state_.callOutcome=Outcome::Failed;state_.call=Call::Idle;state_.caller[0]=0;}
@@ -202,6 +218,21 @@ void PhoneCore::abort(uint32_t now,const char* reason,bool uncertain) {
 }
 void PhoneCore::finish(bool success,uint32_t now,const char* reason) {
   Cmd completed=active_;active_=Cmd::None;
+  if(completed==Cmd::MmsRetentionQuery||completed==Cmd::MmsRetentionEnable){
+    // EG9x can silently discard MMS pushes. Read first; write only when needed.
+    if(completed==Cmd::MmsRetentionQuery&&success&&mmsRetention_==1){command(Cmd::MmsRetentionEnable,"AT+QCFG=\"mms_rec_control\",0",now);return;}
+    if(completed==Cmd::MmsRetentionEnable){mmsRetention_=success?0:-1;mmsRetentionChanged_=success;}
+    ++initStep_;pollAt_=now-30000u;return;
+  }
+  if(completed==Cmd::InboxMode||completed==Cmd::InboxStore||completed==Cmd::InboxList){
+    inboxPdu_=false;
+    if(!success||state_.phonePriority()){inboxOutcome_=Outcome::Failed;return;}
+    if(completed==Cmd::InboxMode)command(Cmd::InboxStore,"AT+CPMS=\"SM\"",now);
+    else if(completed==Cmd::InboxStore)command(Cmd::InboxList,"AT+CMGL=4",now,15000);
+    else if(!inboxMe_){inboxMe_=true;command(Cmd::InboxStore,"AT+CPMS=\"ME\"",now);}
+    else inboxOutcome_=Outcome::Accepted;
+    return;
+  }
   if(completed==Cmd::Resync){if(success){state_.online=true;initStep_=1;pollAt_=now;error("");}else{settling_=true;settleAt_=now;}return;}
   if(completed==Cmd::Diagnostic)diagnostic_.outcome=success?Outcome::Accepted:Outcome::Failed;
   if(reason)error(reason);
@@ -209,7 +240,7 @@ void PhoneCore::finish(bool success,uint32_t now,const char* reason) {
   if(completed>=Cmd::Probe&&completed<=Cmd::SmsNotice) {
     if(!success&&completed==Cmd::Probe){settling_=true;settleAt_=now;return;}
     ++initStep_;
-    if(initStep_==5){pollAt_=now-30000u;}
+    if(initStep_==InitSteps){pollAt_=now-30000u;}
   }
   if(completed==Cmd::Dial||completed==Cmd::Answer||completed==Cmd::Hangup) {
     state_.callOutcome=success?Outcome::Accepted:Outcome::Failed;
@@ -249,6 +280,13 @@ void PhoneCore::feed(const uint8_t* data,size_t length,uint32_t now) {
   }
 }
 void PhoneCore::line(const char* text,uint32_t now) {
+  if(active_==Cmd::MmsRetentionQuery&&prefix(text,"+QCFG: \"mms_rec_control\",")){int value=-1;if(number(text+25,value)&&value<=1)mmsRetention_=value;return;}
+  if(active_==Cmd::InboxList&&prefix(text,"+CMGL:")){inboxPdu_=true;return;}
+  if(active_==Cmd::InboxList&&inboxPdu_&&strspn(text,"0123456789abcdefABCDEF")==strlen(text)){
+    inboxPdu_=false;ReceivedSms message;
+    if(decodeReceivedSms(text,message)){++inboxDecoded_;if(smsSink_)smsSink_->received(message);}else ++inboxRejected_;
+    return;
+  }
   if(active_==Cmd::Diagnostic){size_t n=strlen(diagnostic_.reply),length=strlen(text);if(n+length+2<sizeof(diagnostic_.reply)){memcpy(diagnostic_.reply+n,text,length);diagnostic_.reply[n+length]='\n';diagnostic_.reply[n+length+1]=0;}else diagnostic_.truncated=true;}
   if(!strcmp(text,"RDY")||!strcmp(text,"POWERED DOWN")) {
     if(active_!=Cmd::None)abort(now,"Modem restarted",active_==Cmd::SmsBody);

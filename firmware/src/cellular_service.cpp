@@ -10,6 +10,7 @@
 #include <string.h>
 #include <lwip/inet.h>
 #include <lwip/sockets.h>
+#include <driver/uart.h>
 
 namespace hackerphone {
 namespace {
@@ -19,6 +20,7 @@ StreamBufferHandle_t received=nullptr;
 esp_netif_t* netif=nullptr;
 CellularStatus status;
 std::atomic<bool> owned{false},stop{false},linked{false},returned{false},testing{false};
+std::atomic<unsigned> uartBaud{115200};
 struct Command {char text[384]{};};
 Command pending;size_t pendingSize=0,delivered=0;
 bool listening=false; // Worker-owned; callback executes synchronously within each command.
@@ -42,12 +44,24 @@ esp_err_t reply(uint8_t* data,size_t length){
  return ESP_ERR_TIMEOUT;
 }
 void worker(void*){
- esp_modem_dte_config_t dte=ESP_MODEM_DTE_DEFAULT_CONFIG();dte.uart_config.tx_io_num=17;dte.uart_config.rx_io_num=18;dte.uart_config.rts_io_num=dte.uart_config.cts_io_num=-1;dte.uart_config.rx_buffer_size=8192;dte.task_stack_size=6144;
+ esp_modem_dte_config_t dte=ESP_MODEM_DTE_DEFAULT_CONFIG();dte.uart_config.baud_rate=uartBaud.load();dte.uart_config.tx_io_num=17;dte.uart_config.rx_io_num=18;dte.uart_config.rts_io_num=dte.uart_config.cts_io_num=-1;dte.uart_config.rx_buffer_size=8192;dte.task_stack_size=6144;
  esp_modem_dce_config_t config=ESP_MODEM_DCE_DEFAULT_CONFIG("Wholesale");config.protocol_type="IPV4V6";
  esp_modem_dce_t* modem=esp_modem_new_dev(ESP_MODEM_DCE_GENERIC,&dte,&config,netif);
  bool mux=false;
  if(modem){
-  if(esp_modem_sync(modem)==ESP_OK){message("Starting LTE data / CMUX");mux=esp_modem_set_mode(modem,ESP_MODEM_MODE_CMUX)==ESP_OK;}
+  auto baud=[&](unsigned desired){
+    unsigned previous=uartBaud.load();esp_modem_set_baud(modem,desired);
+    uart_set_baudrate(dte.uart_config.port_num,desired);
+    if(esp_modem_sync(modem)==ESP_OK){uartBaud=desired;return true;}
+    uart_set_baudrate(dte.uart_config.port_num,previous);
+    if(esp_modem_sync(modem)==ESP_OK){uartBaud=previous;return false;}
+    uart_set_baudrate(dte.uart_config.port_num,desired);uartBaud=desired;return false;
+  };
+  if(esp_modem_sync(modem)==ESP_OK){
+    // Negotiate only in command mode; restore the control rate before handoff.
+    baud(230400);xSemaphoreTake(mutex,portMAX_DELAY);status.baud=uartBaud.load();xSemaphoreGive(mutex);
+    message("Starting LTE data / CMUX");mux=esp_modem_set_mode(modem,ESP_MODEM_MODE_CMUX)==ESP_OK;
+  }
   if(mux){linked=true;message("Waiting for cellular IP");Command c;
    uint32_t started=millis();
    while(!stop.load()){
@@ -60,6 +74,8 @@ void worker(void*){
   linked=false;
   // Exit PPP and CMUX before handing UART back to the normal phone service.
   auto exit=esp_modem_set_mode(modem,ESP_MODEM_MODE_COMMAND);
+  if(uartBaud.load()!=115200)baud(115200);
+  xSemaphoreTake(mutex,portMAX_DELAY);status.baud=uartBaud.load();xSemaphoreGive(mutex);
   if(exit==ESP_OK||esp_modem_sync(modem)==ESP_OK)message("Cellular data off");else message("Data stopped; resync pending");
   esp_modem_destroy(modem);
  }else message("Cellular modem allocation failed");
@@ -75,6 +91,7 @@ void testWorker(void*){
 }
 CellularStatus cellularStatus(){if(!mutex)return status;xSemaphoreTake(mutex,portMAX_DELAY);auto s=status;xSemaphoreGive(mutex);return s;}
 bool cellularOwnsModem(){return owned.load();}
+bool cellularInterface(char* name){return name&&netif&&cellularStatus().connected&&esp_netif_get_netif_impl_name(netif,name)==ESP_OK;}
 bool cellularStart(PhoneCore& phone){
  if(owned.load()||testing.load()||phone.busy()||phone.state().phonePriority()||!phone.state().online||!phone.state().registered())return false;
  if(!mutex)mutex=xSemaphoreCreateMutex();if(!mutex)return false;
@@ -83,7 +100,7 @@ bool cellularStart(PhoneCore& phone){
  xQueueReset(commands);xStreamBufferReset(received);pendingSize=0;pending={};stop=linked=returned=false;resumed=false;
  xSemaphoreTake(mutex,portMAX_DELAY);status={};status.active=status.starting=true;snprintf(status.message,sizeof(status.message),"Starting cellular data");xSemaphoreGive(mutex);
  phone.suspend(true);owned=true;mp24::modemReleaseUart();
- if(xTaskCreate(worker,"hp-cellular",8192,nullptr,3,nullptr)!=pdPASS){owned=false;phone.suspend(false);mp24::modemResumeUart();xSemaphoreTake(mutex,portMAX_DELAY);status.active=status.starting=false;xSemaphoreGive(mutex);message("Cellular task allocation failed");return false;}return true;
+ if(xTaskCreate(worker,"hp-cellular",8192,nullptr,3,nullptr)!=pdPASS){owned=false;phone.suspend(false);mp24::modemResumeUart(uartBaud.load());xSemaphoreTake(mutex,portMAX_DELAY);status.active=status.starting=false;xSemaphoreGive(mutex);message("Cellular task allocation failed");return false;}return true;
 }
 void cellularStop(){if(!owned.load())return;stop=true;xSemaphoreTake(mutex,portMAX_DELAY);status.stopping=true;xSemaphoreGive(mutex);}
 bool cellularWrite(const char* bytes,size_t size){
@@ -93,7 +110,7 @@ bool cellularWrite(const char* bytes,size_t size){
 }
 void cellularPoll(PhoneCore& phone,uint32_t now){
  if(!owned.load())return;
- if(returned.load()){owned=false;mp24::modemResumeUart();phone.suspend(false);phone.begin(now);return;}
+ if(returned.load()){owned=false;mp24::modemResumeUart(uartBaud.load());phone.suspend(false);phone.begin(now);return;}
  if(!linked.load()||stop.load()){phone.suspend(true);return;}
  if(!resumed){resumed=true;phone.suspend(false);phone.begin(now);xSemaphoreTake(mutex,portMAX_DELAY);status.starting=false;xSemaphoreGive(mutex);}
  uint8_t bytes[512];size_t n=xStreamBufferReceive(received,bytes,sizeof(bytes),0);if(n)phone.feed(bytes,n,now);phone.tick(now);

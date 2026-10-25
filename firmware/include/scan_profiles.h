@@ -6,7 +6,7 @@ struct Target;
 enum class ScanProfile:uint8_t {
   All,AccessPoints,Stations,Probes,Ble,Espressif,Pwnagotchi,Pineapple,MultiSsid,
   FindMy,Flipper,Skimmer,Flock,Glasses,IBeacon,Drone,Axon,Trackers,Ring,
-  Eapol,Disconnects,Sae,Count
+  Eapol,Disconnects,Sae,ApSta,Count
 };
 struct ScanDefinition {const char* name;uint8_t radio;}; // 0 combined, 1 WiFi, 2 BLE
 extern const ScanDefinition scanDefinitions[unsigned(ScanProfile::Count)];

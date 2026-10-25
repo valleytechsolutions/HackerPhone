@@ -8,7 +8,7 @@ const ScanDefinition scanDefinitions[]={
   {"Multi-SSID BSSIDs",1},{"Find My / AirTags",2},{"Flipper Zero",2},{"Serial / skimmer clues",2},
   {"Flock cameras",0},{"Meta / Ray-Ban",2},{"iBeacons",2},{"Drone Remote ID",0},
   {"Axon / TASER",0},{"All tracker families",2},{"Ring cameras",0},
-  {"EAPOL participants",1},{"Disconnect senders",1},{"SAE authentication",1}
+  {"EAPOL participants",1},{"Disconnect senders",1},{"SAE authentication",1},{"WiFi AP / stations",1}
 };
 static_assert(sizeof(scanDefinitions)/sizeof(*scanDefinitions)==unsigned(ScanProfile::Count));
 bool espressifAddress(const uint8_t* m){
@@ -30,7 +30,7 @@ bool marauderMetaCandidate(const uint8_t* p,size_t n){
 bool scanMatches(const Target& t,ScanProfile p){
   if(!t.used)return false;using F=dragon::Family;auto f=t.match.family;
   switch(p){
-    case ScanProfile::All:return true;case ScanProfile::AccessPoints:return !t.ble&&t.accessPoint;
+    case ScanProfile::All:return true;case ScanProfile::ApSta:return !t.ble&&(t.accessPoint||t.station);case ScanProfile::AccessPoints:return !t.ble&&t.accessPoint;
     case ScanProfile::Stations:return !t.ble&&t.station;case ScanProfile::Probes:return !t.ble&&t.probe;
     case ScanProfile::Ble:return t.ble;case ScanProfile::Espressif:return !t.ble&&espressifAddress(t.mac);
     case ScanProfile::Pwnagotchi:return f==F::Pwnagotchi;case ScanProfile::Pineapple:return f==F::Pineapple;

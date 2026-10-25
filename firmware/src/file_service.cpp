@@ -10,9 +10,10 @@ char fileMessage[80]="Ready",fileOutput[160]{};
 static File output,input;static String finalPath,tempPath;static uint32_t total=0,done=0,expectedCrc=0,crc=0,lastChunk=0;
 static uint8_t operation=0;static const esp_partition_t* backupPartition=nullptr;
 static uint8_t* buffer=nullptr;
+static size_t buffered=0;
 static bool allowed(const char* path){return mp24::cardReady&&safeSdPath(path)&&!strncmp(path,"/hackerphone/",13);}
 bool fileBusy(){return operation!=0;}
-void fileCancel(){output.close();input.close();if(operation&&tempPath.length())SD.remove(tempPath);operation=0;backupPartition=nullptr;snprintf(fileMessage,sizeof(fileMessage),"Cancelled");}
+void fileCancel(){output.close();input.close();if(operation&&tempPath.length())SD.remove(tempPath);operation=0;buffered=0;backupPartition=nullptr;snprintf(fileMessage,sizeof(fileMessage),"Cancelled");}
 static bool begin(const char* path,uint32_t length,uint8_t mode){
  if(fileBusy()||!allowed(path)||SD.exists(path)||length>64*1024*1024)return false;
  if(!buffer){buffer=static_cast<uint8_t*>(ps_malloc(4096));if(!buffer)return false;}
@@ -21,10 +22,19 @@ static bool begin(const char* path,uint32_t length,uint8_t mode){
  // Create only the destination's missing parents within HackerPhone.
  for(unsigned i=13;i<finalPath.length();++i)if(finalPath[i]=='/'){String dir=finalPath.substring(0,i);if(!SD.exists(dir)&&!SD.mkdir(dir))return false;}
  if(!SD.exists("/hackerphone")&&!SD.mkdir("/hackerphone"))return false;
- output=SD.open(tempPath,FILE_WRITE);if(!output)return false;operation=mode;total=length;done=crc=0;lastChunk=millis();snprintf(fileOutput,sizeof(fileOutput),"%s",path);snprintf(fileMessage,sizeof(fileMessage),"Writing new file");return true;
+ output=SD.open(tempPath,FILE_WRITE);if(!output)return false;operation=mode;total=length;done=crc=0;buffered=0;lastChunk=millis();snprintf(fileOutput,sizeof(fileOutput),"%s",path);snprintf(fileMessage,sizeof(fileMessage),"Writing new file");return true;
 }
-static bool append(const uint8_t* bytes,size_t n){if(!output||n>total-done||output.write(bytes,n)!=n)return false;crc=fileCrc32(crc,bytes,n);done+=n;lastChunk=millis();return true;}
+static bool flushUpload(){if(buffered&&output.write(buffer,buffered)!=buffered)return false;buffered=0;return true;}
+static bool append(const uint8_t* bytes,size_t n){
+ if(!output||n>total-done)return false;
+ // USB sends small records. Coalesce them into SD blocks instead of issuing
+ // tens of thousands of tiny writes for a vendor database or music file.
+ if(operation==1){for(size_t at=0;at<n;){size_t take=std::min<size_t>(4096-buffered,n-at);memcpy(buffer+buffered,bytes+at,take);buffered+=take;at+=take;if(buffered==4096&&!flushUpload())return false;}}
+ else if(output.write(bytes,n)!=n)return false;
+ crc=fileCrc32(crc,bytes,n);done+=n;lastChunk=millis();return true;
+}
 static bool finish(){
+ if(operation==1&&!flushUpload()){fileCancel();snprintf(fileMessage,sizeof(fileMessage),"SD write failed");return false;}
  output.flush();output.close();input.close();if(done!=total||(operation==1&&crc!=expectedCrc)){fileCancel();snprintf(fileMessage,sizeof(fileMessage),"Size / CRC mismatch");return false;}
  if(SD.exists(finalPath)||!SD.rename(tempPath,finalPath)){fileCancel();snprintf(fileMessage,sizeof(fileMessage),"Commit failed");return false;}
  bool backup=operation==3;operation=0;snprintf(fileMessage,sizeof(fileMessage),"Saved %lu bytes CRC32 %08lx",(unsigned long)done,(unsigned long)crc);
@@ -55,9 +65,10 @@ bool fileCommand(const char* line){
  else if(!strcmp(line,"BACKUP SPIFFS"))ok=fileBackupSpiffs();
  else if(sscanf(line,"UPLOAD BEGIN %u %x %150[^\n]",&size,&hash,path)==3){ok=begin(path,size,1);if(ok)expectedCrc=hash;}
  else if(!strncmp(line,"UPLOAD DATA ",12)){
+   const char* failure="Upload offset / data invalid";uint8_t chunk[96];
    const char* arg=line+12;char* end;offset=strtoul(arg,&end,10);if(operation==1&&end!=arg&&*end==' '&&offset==done){const char* hex=end+1;unsigned n=strlen(hex);ok=n&&n<=192&&n%2==0;
-     auto nib=[](char c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;};for(unsigned i=0;ok&&i<n;i+=2){int a=nib(hex[i]),b=nib(hex[i+1]);if(a<0||b<0)ok=false;else buffer[i/2]=(a<<4)|b;}if(ok)ok=append(buffer,n/2);}
-   if(!ok&&operation==1){fileCancel();snprintf(fileMessage,sizeof(fileMessage),"Upload aborted: offset / data");}
+     auto nib=[](char c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;};for(unsigned i=0;ok&&i<n;i+=2){int a=nib(hex[i]),b=nib(hex[i+1]);if(a<0||b<0)ok=false;else chunk[i/2]=(a<<4)|b;}if(ok){ok=append(chunk,n/2);failure="SD upload write failed";}}
+   if(!ok&&operation==1){fileCancel();snprintf(fileMessage,sizeof(fileMessage),"%s",failure);}
  }
  else if(!strcmp(line,"UPLOAD END"))ok=operation==1&&finish();
  else return false;

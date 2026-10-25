@@ -30,6 +30,6 @@ void modemShutdown();
 struct ModemTransport:hackerphone::AtTransport{bool write(const char* p,size_t n)override;};
 void modemBegin();
 void modemReleaseUart();
-void modemResumeUart();
+void modemResumeUart(uint32_t baud=115200);
 void modemPoll(hackerphone::PhoneCore& phone,uint32_t now);
 }

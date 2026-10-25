@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "sms_inbox.h"
 
 namespace hackerphone {
 enum class Sim : uint8_t { Unknown, Absent, PinRequired, PukRequired, Ready, Fault };
@@ -51,6 +52,13 @@ class PhoneCore {
   Request answer(uint32_t now);
   Request hangup(uint32_t now);
   Request sendSms(const char* number,const char* utf8,uint32_t now);
+  Request readInbox(uint32_t now);
+  void smsSink(SmsSink* sink){smsSink_=sink;}
+  Outcome inboxOutcome()const{return inboxOutcome_;}
+  unsigned inboxDecoded()const{return inboxDecoded_;}
+  unsigned inboxRejected()const{return inboxRejected_;}
+  int mmsRetention()const{return mmsRetention_;}
+  bool mmsRetentionChanged()const{return mmsRetentionChanged_;}
   Request inspect(const char* command,uint32_t now);
   Request configure(const char* setting,uint32_t now);
   const PhoneDiagnostic& diagnostic() const { return diagnostic_; }
@@ -58,7 +66,14 @@ class PhoneCore {
   bool busy() const;
   void suspend(bool value){suspended_=value;}
  private:
-  enum class Cmd : uint8_t { None, Probe, Echo, Errors, Clip, SmsNotice, SimQuery, RegQuery, Signal, Calls, Dial, Answer, Hangup, SmsMode, SmsPrompt, SmsBody, Diagnostic, Resync };
+  enum class Cmd : uint8_t { None, Probe, Echo, Errors, Clip, SmsNotice, SimQuery, RegQuery, Signal, Calls, Dial, Answer, Hangup, SmsMode, SmsPrompt, SmsBody, Diagnostic, Resync, InboxMode, InboxStore, InboxList, MmsRetentionQuery, MmsRetentionEnable };
+  static constexpr unsigned InitSteps=6;
+  int mmsRetention_=-1;
+  bool mmsRetentionChanged_=false;
+  SmsSink* smsSink_=nullptr;
+  Outcome inboxOutcome_=Outcome::None;
+  unsigned inboxDecoded_=0,inboxRejected_=0;
+  bool inboxPdu_=false,inboxMe_=false;
   AtTransport& transport_;
   PhoneState state_{};
   PhoneDiagnostic diagnostic_{};
@@ -70,7 +85,7 @@ class PhoneCore {
   bool started_=false, settling_=false, discard_=false, smsAck_=false, callSeen_=false;
   bool suspended_=false;
   bool resyncSeen_=false,recoverAllowed_=true;
-  char line_[384]{}; size_t lineSize_=0;
+  char line_[512]{}; size_t lineSize_=0;
   SmsPdu pdu_{};
   bool command(Cmd kind,const char* text,uint32_t now,uint32_t timeout=5000);
   void line(const char* text,uint32_t now);

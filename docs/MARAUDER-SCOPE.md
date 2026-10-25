@@ -1,6 +1,10 @@
 # Marauder capability mapping
 
-HackerPhone 0.7 independently implements the principal Wi-Fi/BLE scan, target, capture and active-test workflows for the MP24 engineering sample, plus SD missions, list editing/import, file management and notification controls. **It does not have exact Marauder feature parity or verified attack effectiveness.**
+HackerPhone 0.8 independently implements the principal Wi-Fi/BLE scan, target, capture and active-test workflows for the MP24 engineering sample, plus SD missions, list editing/import, file management and notification controls. **It does not have exact Marauder feature parity or verified attack effectiveness.**
+
+The 0.8 menus follow the v1.19.2 names and relative order; unsupported entries
+open an explanation. FindMy Sound has Beep selected and Beep all controls.
+See [0.8 navigation and limits](PHONE-08.md).
 
 The [complete reviewed ledger](marauder-modes.json) maps all **95 upstream mode identifiers** at [Marauder v1.19.2 / be4f428](https://github.com/justcallmekoko/ESP32Marauder/tree/be4f42811538177f0f18e6ef6f5f681c297942e5) to local controls, implementation status and remaining limits. Upstream assigns `85` to both iBeacon and Find My sound; names preserve that distinction. Upstream IDs are not HackerPhone command IDs. `tools/marauder_inventory.py` regenerates the mapping from that pinned header and fails on unreviewed identifiers.
 
@@ -36,10 +40,10 @@ Auxiliary workflows outside the numeric mode enum are tracked explicitly:
 | Updates | Published app-only USB web flasher; no OTA slot or on-device SD self-updater |
 
 The 95-row ledger is a mode inventory, not a claim that auxiliary features
-disappear from the parity requirement. See [toolkit controls](TOOLKIT.md) and [0.7 navigation](PHONE-07.md).
+disappear from the parity requirement. See [toolkit controls](TOOLKIT.md) and [0.8 navigation](PHONE-08.md).
 
 The pinned Espressif raw-frame API does not promise arbitrary management-frame injection. HackerPhone retains Marauder's credited MIT sanity-override/linker technique. A previous one-packet authentication pilot was driver-accepted, but no peer response was observed. The latest iPhone test address was not observed on the AP's 2.4 GHz channel, so no targeted disconnect test was run. **Driver acceptance is not RF delivery, successful disconnection or captured authentication.**
 
-Bluetooth Classic and 5 GHz cannot be added to this ESP32-S3 by firmware. No GNSS assignment or OTA partition is invented to fill a menu entry. The 0.7 preview adds saved contacts and passes call-connection/audio-transfer checks; the owner also confirmed speech in both directions on the 0.7 test call. SMS inbox and long-duration reliability remain open. BLE GATT proxy/MITM from other reference firmware is also separate from Marauder's mode list.
+Bluetooth Classic and 5 GHz cannot be added to this ESP32-S3 by firmware. No GNSS assignment or OTA partition is invented to fill a menu entry. The 0.7 preview adds saved contacts and passes call-connection/audio-transfer checks; the owner also confirmed speech in both directions on the 0.7 test call. Real SMS reception and SD history were checked in 0.8; MMS interoperability and long-duration reliability remain experimental. BLE GATT proxy/MITM from other reference firmware is also separate from Marauder's mode list.
 
 ChimeraBLE and SquachWatch remain GPL feature references only. The owner chose independent MIT implementations. See [credits](../CREDITS.md), [controls](TOOLKIT.md) and [measured validation](VALIDATION.md).

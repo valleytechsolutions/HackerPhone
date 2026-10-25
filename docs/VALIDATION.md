@@ -1,5 +1,55 @@
 # Engineering validation
 
+## 2026-10-24 â€” 0.8 chats, photos and customization
+
+- Forty-two native test groups pass, including GSM-7/UCS-2 inbox decoding,
+  concatenation headers, binary WAP notifications, MIME/OMA multipart bounds,
+  strict carrier hostnames, HTTP range bounds, and wallpaper CRC validation.
+  SMS and MMS parsers each received 20,000 malformed inputs; the existing
+  40,000-input radio and band sweeps also pass. These do not establish carrier
+  interoperability or field detection accuracy.
+- Real incoming SMS was imported from SIM/modem stores and saved to private SD
+  history. Previously imported records survived a hardware restart without
+  duplication. The current preview displays the latest 128 records and keeps
+  numbered multipart segments separate. A real outgoing SMS and long-duration
+  inbox reliability still need acceptance.
+- The connected sample displayed the Matrix/VTS home, corrected LTE status,
+  security categories and FindMyBeep controls. No active attack or broad tracker
+  sweep was run. Menu familiarity is not complete Marauder functionality.
+- Browser image conversion, desktop/mobile layout, chooser cancellation and the
+  complete synthetic-loader installation flow passed. Thirty browser-unit tests
+  cover installer checks and wallpaper uploads. A real 27,536-byte wallpaper
+  transferred over USB with CRC verification and was applied. Known-color
+  pixels exposed and then verified the RGB565 byte-order correction.
+- An owner-logo JPEG was uploaded, decoded and viewed on the actual phone. The
+  photo viewer fits the full image and has Back/Home controls. Viewing and
+  downloading do not change wallpaper; the message/viewer wallpaper shortcut was
+  removed after owner feedback. The overlapping SMS/download status labels were
+  replaced by a dedicated, visually checked photo-download screen.
+- The owner's MMS resend produced a real WAP notification from `mtc.t-mobile.com`.
+  The parser now recognizes that exact host and extracts the original sender
+  into the correct contact conversation. This modem rejects the optional
+  `mms_rec_control` query; no retention setting was changed on this sample.
+  Early 115,200-baud transfers ended incomplete; this server ignored range
+  requests. At 230,400 baud, the final sample downloaded the complete 946,628-byte
+  MMS and saved its 946,165-byte PNG in about 50 seconds. The carrier mislabeled
+  that PNG as JPEG; a synthetic regression test now covers signature-based
+  extension selection. The actual 1445 × 1089 image opened on the phone, and all
+  9,804 sampled preview pixels matched the original. Matrix wallpaper remained
+  selected. Heap integrity passed with 8,844 bytes of loop-stack headroom.
+  Stopping data restored 115,200 baud and online/SIM-ready/LTE registration, with
+  zero command timeouts. A warm-restart recovery now checks both known UART rates
+  before the single startup power-key pulse. One successful photo is not
+  comprehensive carrier interoperability; acknowledgement and long-term receipt
+  remain unfinished.
+- The public SD pack is generated from the pinned public IEEE CSV mirror, with
+  40,201 converted allocation records and SHA-256 provenance. It is built from an
+  explicit public staging list, never from the owner's card or recovery folder.
+- Each development update checked the connected S3 and original private recovery
+  image, wrote only the app at 0x10000, and passed esptool hash verification.
+  Bootloader, partitions and SD formatting were not changed. Two-way speech was
+  owner-confirmed on 0.7; no new 0.8 listening acceptance is claimed here.
+
 ## Completed on the original device
 
 - ROM identification: ESP32-S3 rev 0.2, 4 MB flash, 2 MB quad PSRAM.

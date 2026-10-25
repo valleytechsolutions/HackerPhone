@@ -1,6 +1,6 @@
 # HackerPhone + Hacker Band
 
-Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.7 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
+Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.8 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
 
 **Hacker Band development has started in this same repository** for the owner's
 ESP32-C3 Maker Band. The first milestone provides tested portable clock,
@@ -24,7 +24,19 @@ The original 4 MB flash has been saved privately before any replacement. This bo
 
 Actual 160×128 framebuffer captures from the engineering sample, displayed at 2× size.
 
-## Current engineering build: 0.7 preview
+## Current engineering build: 0.8 preview
+
+The 0.8 update adds Nokia-style SMS conversations and saved drafts, Matrix rain
+with the Valleytech logo, an SD wallpaper selector, browser photo conversion and
+USB wallpaper transfer. Security selections follow Marauder v1.19.2 names and
+relative order, with Beep selected / Beep all under FindMy Sound. A public SD
+starter pack includes 40,201 vendor allocations in HackerPhone's own format.
+Mint MMS receipt is experimental; see [0.8 controls and limits](docs/PHONE-08.md),
+[SD resources](docs/SD-RESOURCES.md), and [measured validation](docs/VALIDATION.md).
+
+<p><img src="docs/images/home-v08.png" width="320" alt="Matrix rain, Valleytech logo and LTE status"><img src="docs/images/findmybeep-v08.png" width="320" alt="FindMyBeep selections"></p>
+
+## Earlier 0.7 phone improvements
 
 The 0.7 update adds cellular signal bars, 64 saved contacts, call-control/audio
 setup fixes, WiFi/Bluetooth security categories mapped to Marauder v1.19.2, and an
@@ -46,7 +58,7 @@ and [toolkit workflows](docs/TOOLKIT.md).
 - Native phone-service tests use synthetic UART transcripts. No real calls or SMS are transmitted by tests.
 - BWM boot image and VTS home wallpaper use the owner's unchanged PNG originals.
 - Physical keypad navigation, multi-tap text composition, passive Wi-Fi/BLE recon, RSSI hunt, CSV session logging, and SD file previews are in the engineering application.
-- Six saved themes: VTS Red, Dragon, Green Radar, Black & Gold, Biscuit Shop and Marauder. Each selects its home artwork: VTS, BWM, Biscuit Shop or JCMK. The home title is **HACKERPHONE**. Device-family colors stay consistent across themes.
+- Seven saved themes: VTS Red, Dragon, Green Radar, Black & Gold, Biscuit Shop, Marauder and Matrix. Theme-logo mode selects its home artwork: VTS, BWM, Biscuit Shop or JCMK. The home title is **HACKERPHONE**. Device-family colors stay consistent across themes.
 - Security menu: radar, Wi-Fi access points, transmitting stations, probe requests, BLE devices, dwell-normalized channel observations, and disconnect/BLE-spam/SSID-conflict events. Wi-Fi-only, BLE-only, combined listening and channel lock are selectable.
 - Buffered raw Wi-Fi or EAPOL-only PCAP recording to SD, with short-write/error handling and a read-only USB file exporter. See [toolkit controls](docs/TOOLKIT.md) for limits and timestamp meaning.
 - Independently implemented BLE GATT discovery, reads, writes, subscriptions, notifications and tree export. Device connection requires selecting a live BLE target; characteristic writes use the USB console. Blocking BLE requests run in a separate worker so the keypad and modem continue to be serviced.
@@ -55,11 +67,11 @@ and [toolkit workflows](docs/TOOLKIT.md).
 - **Infrared** home app: record a raw remote signal, transmit the selected signal once, save it to SD, and browse `.ir` libraries one button at a time. Large libraries remain on the card. [IR controls, formats and current limits](docs/INFRARED.md).
 - Optional SD vendor lookup at `/hackerphone/oui.bin`, generated with the original MIT [database builder](tools/build_vendor_db.py). No ChimeraBLE database or GPL application code is included. Random/private BLE addresses are not assigned an OUI vendor.
 - Dragon Detector's bounded parsers and signal filter are pinned to its 0.9.2 source. A device signature is evidence of a device family, not proof of malicious intent. RSSI is not a measured range or bearing.
-- **22 dedicated scanners** with AP security/WPS/PMF details, AP/client mapping, packet graphs, a handshake summary, selected-AP captures and Remote ID detail pages. Passive BLE is the default; optional active scanning requests additional advertised names.
+- **23 dedicated scanners** with AP security/WPS/PMF details, AP/client mapping, packet graphs, a handshake summary, selected-AP captures and Remote ID detail pages. Passive BLE is the default; optional active scanning requests additional advertised names.
 - **24 Wi-Fi/BLE transmission modes**, manual targets and 16-entry AP/client lists. Captured-beacon cloning preserves security information; SAE supports group-19 anti-clogging token retries. These are experimental capabilities, not a claim that every peer is affected.
 - **Connected network tools:** saved Wi-Fi profile, ping/ARP/TCP scans, hotspot and a local SD-backed captive portal. Saved observations reload as stale, and saved SSIDs can become a streamed beacon playlist.
 - **Tracker controls:** AirTag, Find My and DULT sound requests; a separately reviewed, timed Find My live sweep; legacy random-address replay. Sound writes are verified against an owned laptop fixture, not an audible tracker.
-- The [94-mode Marauder mapping](docs/MARAUDER-SCOPE.md) records implemented paths, experimental subsets and missing capabilities, plus auxiliary workflows. GPS-dependent modes, OTA/SD self-updates, SPIFFS restore, peer-effect validation, long-duration cellular validation and SMS inbox remain open. Live dial/answer/hangup and a PCM voice bridge are available in the 0.6 engineering preview; the owner confirmed two-way call audio.
+- The [95-mode Marauder mapping](docs/MARAUDER-SCOPE.md) records implemented paths, experimental subsets and missing capabilities, plus auxiliary workflows. GPS-dependent modes, OTA/SD self-updates, SPIFFS restore, peer-effect validation, long-duration cellular validation and MMS interoperability remain open. Live dial/answer/hangup and a PCM voice bridge are available in the 0.6 engineering preview; the owner confirmed two-way call audio.
 
 ## 0.6 cellular preview
 

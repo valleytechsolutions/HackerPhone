@@ -70,3 +70,18 @@ The original firmware successfully mounts the installed SD card despite its refu
 ## Recovery
 
 The private `.work/recovery/backup-info.json` records the complete image length and SHA-256. The saved image includes the bootloader, partition table, original app, NVS, SPIFFS and coredump partition, but does not include the removable SD card. Keep it local. Restore only to this matching sample if needed, preferably restoring only its original application partition when other partitions were not modified.
+
+## 0.8 cellular data transport
+
+The PPP/CMUX worker negotiates 230,400 baud in command mode before starting data,
+then restores 115,200 before handing UART back to the phone service. It does not
+save the baud rate with AT&W or change PCM audio settings. This sample completed
+a 946,628-byte HTTP response in about 47 seconds at the negotiated rate; at the
+previous rate, repeated attempts ended near 650 KB. These observations do not
+isolate a universal carrier timeout. Stop cellular data before an app update.
+
+On a warm restart, startup probes the normal 115,200 control rate and temporary
+230,400 data rate before the single existing power-key pulse. A response at the
+data rate triggers normalization to 115,200 before phone initialization. The
+final sample returned to LTE registration after a full photo download and data
+shutdown, with zero command timeouts.

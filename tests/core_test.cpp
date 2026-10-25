@@ -1,4 +1,6 @@
 #include "rtttl.h"
+#include "wallpaper.h"
+#include "mms_format.h"
 #include "battery_state.h"
 #include "device_controls.h"
 #include "phone_core.h"
@@ -21,10 +23,81 @@
 using namespace hackerphone;
 struct Wire:AtTransport { std::string bytes; bool good=true; bool write(const char* p,size_t n)override{if(!good)return false;bytes.append(p,n);return true;} };
 static void rx(PhoneCore& p,const char* text,uint32_t now=100){p.feed(reinterpret_cast<const uint8_t*>(text),strlen(text),now);}
-static void init(PhoneCore& p,uint32_t now=0){p.begin(now);for(unsigned i=0;i<5;++i){rx(p,"\r\nOK\r\n",now+i);if(i<4)p.tick(now+i+1);}}
+static void init(PhoneCore& p,uint32_t now=0){p.begin(now);for(unsigned i=0;i<6;++i){rx(p,"\r\nOK\r\n",now+i);if(i<5)p.tick(now+i+1);}}
 static void ready(PhoneCore& p){init(p);rx(p,"+CPIN: READY\r\n+CEREG: 2,1\r\n");}
 int main(){
   unsigned groups=0;
+  {
+    Wire w;PhoneCore p(w);p.begin(0);for(unsigned i=0;i<5;++i){rx(p,"OK\r\n",i);p.tick(i+1);}
+    assert(w.bytes.find("mms_rec_control")!=std::string::npos);
+    rx(p,"+QCFG: \"mms_rec_control\",1\r\nOK\r\n",7);assert(p.busy());assert(w.bytes.find("AT+QCFG=\"mms_rec_control\",0\r")!=std::string::npos);
+    rx(p,"OK\r\n",8);assert(!p.busy()&&p.mmsRetention()==0&&p.mmsRetentionChanged());++groups;
+  }
+
+
+  {
+    size_t first=0,last=0,total=0;assert(parseMmsRange("bytes 262144-524287/946628",first,last,total)&&first==262144&&last==524287&&total==946628);
+    for(auto value:{"bytes 1-0/10","bytes 0-10/10","bytes 0-9/1048577","bytes */10","bytes -1-9/10","bytes 0-9/10 trailing","bytes 999999999999-9/10"})assert(!parseMmsRange(value,first,last,total));
+    assert(mintMmsUrl("http://wholesale.mmsmvno.com/mms/message-id"));assert(mintMmsUrl("http://mtc.t-mobile.com/mms/test"));assert(!mintMmsUrl("http://mtc.t-mobile.com.evil.test/mms/test"));assert(mintMmsUrl("https://mms.msg.eng.t-mobile.com/mms/123"));
+    for(auto bad:{"http://evil.test/x","http://wholesale.mmsmvno.com.evil/x","http://wholesale.mmsmvno.com@evil/x","file:///tmp/x","http://127.0.0.1/a","http://wholesale.mmsmvno.com/x\r\nInjected: a"})assert(!mintMmsUrl(bad));
+    std::vector<uint8_t> n={1,6,1,0xbe,0x8c,0x82,0x98,'T',0,0x8d,0x91,0x83};const char url[]="http://wholesale.mmsmvno.com/mms/test";n.insert(n.end(),url,url+sizeof(url));
+    MmsNotice notice;assert(parseMmsNotice(n.data(),n.size(),notice));assert(!strcmp(notice.location,url));assert(!strcmp(notice.transaction,"T"));
+    for(unsigned i=0;i<n.size();++i)assert(!parseMmsNotice(n.data(),i,notice));
+    std::vector<uint8_t> from=n;from.push_back(0x89);const char sender[]="+15551234567/TYPE=PLMN";from.push_back(sizeof(sender)+1);from.push_back(0x80);from.insert(from.end(),sender,sender+sizeof(sender));assert(parseMmsNotice(from.data(),from.size(),notice));assert(!strcmp(notice.sender,"+15551234567"));
+    n[3]=0xbf;assert(!parseMmsNotice(n.data(),n.size(),notice));
+    uint8_t data[]={0x8c,0x84,0x8d,0x91,0x84,0xb3,1,1,4,0x9e,0xff,0xd8,0xff,0xd9};MmsPhoto photos[8];unsigned count=0;
+    assert(parseMmsPhotos(data,sizeof(data),photos,count));assert(count==1&&photos[0].offset==10&&photos[0].size==4&&photos[0].jpeg);
+    for(unsigned i=0;i<sizeof(data);++i)assert(!parseMmsPhotos(data,i,photos,count));
+    data[8]=127;assert(!parseMmsPhotos(data,sizeof(data),photos,count));
+    // Carrier MIME metadata can disagree with the attachment's real format.
+    uint8_t mislabeled[]={0x8c,0x84,0x84,0xb3,1,1,8,0x9e,0x89,'P','N','G',13,10,26,10};
+    assert(parseMmsPhotos(mislabeled,sizeof(mislabeled),photos,count)&&count==1&&!photos[0].jpeg&&photos[0].size==8);
+    mislabeled[7]=0xa0;assert(parseMmsPhotos(mislabeled,sizeof(mislabeled),photos,count)&&!photos[0].jpeg);
+    mislabeled[7]=0x83;assert(!parseMmsPhotos(mislabeled,sizeof(mislabeled),photos,count));
+    mislabeled[7]=0x9e;mislabeled[8]=0;assert(!parseMmsPhotos(mislabeled,sizeof(mislabeled),photos,count));
+    uint32_t seed=3;for(unsigned i=0;i<20000;++i){uint8_t b[256];unsigned len=i%256;for(unsigned j=0;j<len;++j){seed=seed*1664525+1013904223;b[j]=seed>>24;}parseMmsNotice(b,len,notice);parseMmsPhotos(b,len,photos,count);}
+    ++groups;
+  }
+
+
+  {
+    ReceivedSms m;
+    const char* hi="00000B915155214365F70008620142214365000400480069";
+    assert(decodeReceivedSms(hi,m));assert(!strcmp(m.sender,"+15551234567"));assert(!strcmp(m.text,"Hi"));assert(!strcmp(m.timestamp,"26-10-24 12:34:56"));
+    const char* hello="00000B915155214365F70000620142214365000AE8329BFD4697D9EC37";
+    assert(decodeReceivedSms(hello,m));assert(!strcmp(m.text,"hellohello"));
+    for(size_t n=0;n<strlen(hi);++n){std::string cut(hi,n);assert(!decodeReceivedSms(cut.c_str(),m));}
+    assert(!decodeReceivedSms("ZZ",m));
+    assert(decodeReceivedSms("00400B915155214365F70008620142214365000A050003A1020100480069",m));assert(m.parts==2&&m.part==1&&!strcmp(m.text,"Hi"));
+    assert(!decodeReceivedSms("00400B915155214365F70008620142214365000A050003A1020300480069",m));
+    assert(decodeReceivedSms("00400B915155214365F70004620142214365000A0605040B8423F0010203",m));assert(m.port==2948&&m.binarySize==3&&m.binary[2]==3);
+    assert(decodeReceivedSms("00000B915155214365F700086201422143650004D83DDE00",m));assert(!strcmp(m.text,"\xF0\x9F\x98\x80"));
+    assert(!decodeReceivedSms("00000B915155214365F700086201422143650002D83D",m));
+    assert(smsFingerprint("123456789",9)==0xcbf43926u);
+    uint32_t seed=71;for(unsigned i=0;i<20000;++i){char bytes[385];unsigned n=i%193*2;for(unsigned j=0;j<n;++j){seed=seed*1664525+1013904223;bytes[j]="0123456789ABCDEF"[seed>>28];}bytes[n]=0;decodeReceivedSms(bytes,m);}
+    ++groups;
+  }
+  {
+    struct Sink:SmsSink{unsigned count=0;void received(const ReceivedSms& m)override{assert(!strcmp(m.text,"Hi"));++count;}} sink;
+    Wire w;PhoneCore p(w);ready(p);p.smsSink(&sink);
+    assert(p.readInbox(100)==Request::Accepted);assert(w.bytes.find("AT+CMGF=0")!=std::string::npos);
+    rx(p,"OK\r\n",101);assert(w.bytes.find("AT+CPMS=\"SM\"")!=std::string::npos);
+    rx(p,"OK\r\n",102);assert(w.bytes.find("AT+CMGL=4")!=std::string::npos);
+    rx(p,"+CMGL: 1,0,,23\r\n00000B915155214365F70008620142214365000400480069\r\n",103);
+    assert(sink.count==1&&p.inboxDecoded()==1);
+    rx(p,"+CMGL: 2,0,,2\r\n0000\r\nOK\r\n",104);assert(p.inboxRejected()==1);assert(w.bytes.find("AT+CPMS=\"ME\"")!=std::string::npos);
+    rx(p,"OK\r\nOK\r\n",105);assert(p.inboxOutcome()==Outcome::Accepted);
+    assert(p.readInbox(106)==Request::Accepted);rx(p,"RING\r\nOK\r\n",107);assert(p.state().call==Call::Ringing&&p.inboxOutcome()==Outcome::Failed);
+    assert(p.answer(108)==Request::Accepted);assert(w.bytes.find("ATA\r")!=std::string::npos);++groups;
+  }
+  {
+    std::vector<uint8_t> b(WallpaperBytes);memcpy(b.data(),"HPW1",4);b[4]=160;b[6]=86;
+    auto put=[&](unsigned at,uint32_t value){for(unsigned j=0;j<4;++j)b[at+j]=value>>(8*j);};
+    put(8,WallpaperBytes-16);put(12,smsFingerprint(b.data()+16,b.size()-16));assert(validWallpaper(b.data(),b.size()));
+    for(auto at:{0u,4u,6u,8u,12u,16u,WallpaperBytes-1}){b[at]^=1;assert(!validWallpaper(b.data(),b.size()));b[at]^=1;}
+    assert(!validWallpaper(b.data(),b.size()-1));++groups;
+  }
+
   {
     for(unsigned page=0;page<unsigned(SecurityPage::Count);++page){unsigned count=0;auto items=securityItems(SecurityPage(page),count);assert(items&&count&&count<32);
       for(unsigned i=0;i<count;++i){assert(strlen(items[i].label)<=25);if(items[i].action==SecurityAction::Page)assert(items[i].value<unsigned(SecurityPage::Count));if(items[i].action==SecurityAction::Scan)assert(items[i].value<unsigned(ScanProfile::Count));if(items[i].action==SecurityAction::Attack)assert(items[i].value<unsigned(AttackMode::Count));}}
@@ -170,10 +243,10 @@ int main(){
   }
   {
     SmsPdu pdu;assert(encodeSms("+12345","A",pdu)==Request::Accepted);
-    assert(!strcmp(pdu.hex,"00010005912143F50008020041"));assert(pdu.tpduBytes==12);
+    assert(!strcmp(pdu.hex,"00010005912143F500000141"));assert(pdu.tpduBytes==11);
     assert(encodeSms("+12345",u8"é\n中",pdu)==Request::Accepted&&pdu.characters==3);
-    assert(encodeSms("123",std::string(70,'a').c_str(),pdu)==Request::Accepted);
-    assert(encodeSms("123",std::string(71,'a').c_str(),pdu)==Request::TooLong);
+    assert(encodeSms("123",std::string(160,'a').c_str(),pdu)==Request::Accepted);
+    assert(encodeSms("123",std::string(161,'a').c_str(),pdu)==Request::TooLong);
     assert(encodeSms("123",u8"😀",pdu)==Request::UnsupportedText);
     assert(encodeSms("123","\xc0\xaf",pdu)==Request::UnsupportedText);
     assert(encodeSms("123","\xed\xa0\x80",pdu)==Request::UnsupportedText);
