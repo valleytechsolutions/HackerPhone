@@ -7,11 +7,12 @@ installer in a separate tab so USB access does not depend on an embedded frame.
 
 ## Supported release
 
-This is **0.9.0 engineering preview**, for the supported **MakerPhone 2 / MP24
+This guide describes the packaged **0.9.0 engineering preview**, for the supported **MakerPhone 2 / MP24
 4 MB ESP32-S3 engineering sample**. It is not a universal MakerPhone image or a
 daily-use reliability certification. No Maker Band binary is offered.
 
-The published application's source commit is recorded in `web/manifest.json`.
+Check the version displayed by the live installer: deployment can lag a source
+update. The published application's source commit is recorded in `web/manifest.json`.
 The 0.9.0 application size and SHA-256 are also recorded in that manifest.
 The installer verifies them before writing.
 This file is an application produced by the public build, not a recovery dump.
