@@ -19,9 +19,12 @@
   originating Phone/Dial screen passed on hardware. Themes/photos were retained.
 - Final hardware checks: LTE registered, no modem timeouts, no display errors,
   heap integrity passed and 8,248 bytes of loop-stack headroom. Voice transport
-  and modem configuration are unchanged. New live SMS/unread and missed-call
-  acceptance are pending the owner's test; this is not a new two-way-audio or
-  long-duration reliability certification.
+  and modem configuration are unchanged. A subsequent real incoming SMS was
+  saved to SD, displayed with an unread count, opened correctly and marked read
+  in the persistent SD journal. Heap integrity still passed after about two
+  hours of uptime, with 5,060 bytes of minimum loop-stack headroom. The owner
+  confirmed only a text was sent; live missed-call acceptance remains pending.
+  This is not a new two-way-audio or long-duration reliability certification.
 - Application-only installation at 0x10000 verified by the flash tool. The
   bootloader/partition layout was retained; original recovery and current
   message/NVS backups were saved privately. Final size: **1,991,280 bytes**;
