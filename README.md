@@ -1,6 +1,6 @@
 # HackerPhone + Hacker Band
 
-Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.8.2 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
+Independent MIT firmware for the owner's CircuitMess **MakerPhone 2 / MP24 engineering sample**, maintained in its own [HackerPhone repository](https://git.churchofmalware.org/Valleytech/HackerPhone). This is an early hardware bring-up, not a finished Marauder port or a validated daily-use telephone. The [HackerPhone web flasher](https://valleytechsolutions.tech/pages/hackerphone-flasher) offers the 0.9.0 engineering preview with hardware-profile checks and a required local recovery backup. Read the [supported profile, installation steps and validation limits](docs/WEB-FLASHER.md).
 
 **Hacker Band development has started in this same repository** for the owner's
 ESP32-C3 Maker Band. The first milestone provides tested portable clock,
@@ -24,7 +24,14 @@ The original 4 MB flash has been saved privately before any replacement. This bo
 
 Actual 160×128 framebuffer captures from the engineering sample, displayed at 2× size.
 
-## Current engineering build: 0.8.2 preview
+## Current engineering build: 0.9.0 preview
+
+The [0.9 phone update](docs/PHONE-09.md) keeps contact-grouped conversations with
+previews and unread counts, adds eight separate saved drafts and a 32-entry
+recent-call list, and makes reply/back/send controls clearer. The SD-backed
+index displays 1,024 messages without loading every full body into memory.
+Existing archives and saved photos are preserved.
+
 
 The 0.8.2 update makes Matrix rain use the selected theme's logo, just like the
 plain Theme logo background. Biscuit Shop, Marauder and Valleytech keep their

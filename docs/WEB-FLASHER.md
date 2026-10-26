@@ -7,12 +7,12 @@ installer in a separate tab so USB access does not depend on an embedded frame.
 
 ## Supported release
 
-This is **0.8.2 engineering preview**, for the supported **MakerPhone 2 / MP24
+This is **0.9.0 engineering preview**, for the supported **MakerPhone 2 / MP24
 4 MB ESP32-S3 engineering sample**. It is not a universal MakerPhone image or a
 daily-use reliability certification. No Maker Band binary is offered.
 
 The published application's source commit is recorded in `web/manifest.json`.
-The 0.8.2 application size and SHA-256 are also recorded in that manifest.
+The 0.9.0 application size and SHA-256 are also recorded in that manifest.
 The installer verifies them before writing.
 This file is an application produced by the public build, not a recovery dump.
 
@@ -34,7 +34,7 @@ This file is an application produced by the public build, not a recovery dump.
 
 The flasher accepts the supported factory application (`makerphone_mp24`) or
 this exact published HackerPhone application or the explicitly fingerprinted
-0.6 (1,885,856 bytes), 0.7 (1,904,672 bytes), 0.8 (1,983,856 bytes), and 0.8.1 (1,985,584 bytes) releases. Unknown applications, interrupted
+0.6 (1,885,856 bytes), 0.7 (1,904,672 bytes), 0.8 (1,983,856 bytes), 0.8.1 (1,985,584 bytes), and 0.8.2 (1,973,248 bytes) releases. Unknown applications, interrupted
 images and different hardware profiles stop the flow. A new release must
 explicitly account for migration from earlier supported HackerPhone builds.
 An ESP32 chip name alone is never treated as proof of board identity.
@@ -51,7 +51,7 @@ download it, or send it to the running phone. Close the firmware installer's USB
 connection first. The wallpaper uploader checks firmware/SD/call state, creates
 a new file, verifies its CRC and selects it only after commit. It does not enter
 the bootloader or write flash. The same tab includes the public SD starter pack.
-See [0.8 controls](PHONE-08.md) and [SD resources](SD-RESOURCES.md).
+See [0.9 phone controls](PHONE-09.md), [wallpaper/photo controls](PHONE-08.md) and [SD resources](SD-RESOURCES.md).
 
 ## Interrupted install or recovery
 

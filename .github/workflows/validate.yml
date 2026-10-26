@@ -28,8 +28,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Fetch pinned ArduinoJson headers for SD service tests
+        uses: actions/checkout@v4
+        with:
+          repository: bblanchon/ArduinoJson
+          ref: v6.21.5
+          path: .work/arduinojson
       - name: Test portable services and malformed input handling
-        run: python tools/test_core.py --cxx g++
+        run: python tools/test_core.py --cxx g++ --json-include .work/arduinojson/src
 
   firmware:
     runs-on: ubuntu-latest

@@ -6,6 +6,9 @@ theme preferences are preserved. Signal bars show coarse modem RSSI; the second
 line now says `LTE connected`, with a radio activity label only when a tool is active.
 It no longer says `IDLE` while the phone is available for calls.
 
+The current [0.9 messaging and calling guide](PHONE-09.md) supersedes the
+message-storage and draft limits described below.
+
 ## Messaging
 
 In 0.8.1, **Messages** lists **New message**, conversations, the saved draft, and

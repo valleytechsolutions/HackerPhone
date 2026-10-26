@@ -14,6 +14,9 @@ for the original per-theme artwork. Matrix rain and SD images are separate choic
 The header hides the inactive radio-tools label; signal strength and LTE registration
 remain separate indicators.
 
+The [0.9 phone controls](PHONE-09.md) add clearer conversations, separate drafts,
+expanded SD message history and recent calls.
+
 ## Side controls
 
 - Volume up/down: 5% steps, with repeat after a half-second hold. The master level

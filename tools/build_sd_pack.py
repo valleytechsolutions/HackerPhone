@@ -12,7 +12,7 @@ def pack(csv,provenance,destination):
         count=build(csv,stage/'hackerphone/oui.bin')
         meta=stage/'hackerphone/oui.json';doc=json.loads(meta.read_text());doc.update(provenance);meta.write_text(json.dumps(doc,indent=2)+'\n',encoding='utf-8')
         (stage/'hackerphone/ssids.txt').write_text('HackerPhone-Lab\nValleytech-Test\n',encoding='utf-8')
-        for name,source in [('SD-RESOURCES.md',ROOT/'docs/SD-RESOURCES.md'),('PHONE-08.md',ROOT/'docs/PHONE-08.md'),('build_vendor_db.py',ROOT/'tools/build_vendor_db.py'),('LICENSE-HACKERPHONE.txt',ROOT/'LICENSE')]:
+        for name,source in [('SD-RESOURCES.md',ROOT/'docs/SD-RESOURCES.md'),('PHONE-08.md',ROOT/'docs/PHONE-08.md'),('PHONE-09.md',ROOT/'docs/PHONE-09.md'),('build_vendor_db.py',ROOT/'tools/build_vendor_db.py'),('LICENSE-HACKERPHONE.txt',ROOT/'LICENSE')]:
             (stage/name).write_bytes(source.read_bytes())
         (stage/'DATA-NOTICE.txt').write_text('IEEE MA-L allocation facts, via the pinned JimGat/CYM-SD-Assets CSV mirror.\nSource provenance and hashes: hackerphone/oui.json.\nHackerPhone code is MIT; source data and trademarks retain their own rights.\nNo CYM application code, private captures, messages or credentials are included.\n',encoding='utf-8')
         files={p.relative_to(stage).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in stage.rglob('*') if p.is_file()}

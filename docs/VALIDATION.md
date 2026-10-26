@@ -1,5 +1,32 @@
 # Engineering validation
 
+## 2026-10-25 — 0.9 conversations, drafts and recent calls
+
+- Native checks pass for the 1,024-entry metadata index, per-contact drafts,
+  1,688 interrupted draft writes, checksum failure/recovery, call classification,
+  capacity limits, clock rollover and word-wrapped message paging. The actual
+  SD service is compiled against the pinned ArduinoJson headers with in-memory
+  file adapters: 1,201 records, legacy JSONL, incomplete/malformed rows, lazy
+  message reads, read-state persistence, write failure and missing-SD startup.
+  The existing 42 core groups and band malformed-input suite also pass.
+- On the connected MP24, all eight pre-existing messages loaded, and the private
+  SD archive remained byte-identical after the upgrade. Two synthetic drafts
+  survived application restart and reopening their recipient numbers; their
+  displayed text was compared with the pre-restart framebuffer. Only those
+  temporary drafts were erased afterward. No SMS was sent by this UI test.
+- Existing saved photo viewing, message options, Back to the same conversation,
+  the Phone menu, empty Recent calls navigation and Contacts returning to the
+  originating Phone/Dial screen passed on hardware. Themes/photos were retained.
+- Final hardware checks: LTE registered, no modem timeouts, no display errors,
+  heap integrity passed and 8,248 bytes of loop-stack headroom. Voice transport
+  and modem configuration are unchanged. New live SMS/unread and missed-call
+  acceptance are pending the owner's test; this is not a new two-way-audio or
+  long-duration reliability certification.
+- Application-only installation at 0x10000 verified by the flash tool. The
+  bootloader/partition layout was retained; original recovery and current
+  message/NVS backups were saved privately. Final size: **1,991,280 bytes**;
+  SHA-256: `27c13207a9effdd4aaf621278287f855427b8b199fe188ff01c432b06ee06aed`.
+
 ## 2026-10-24 — 0.8.2 theme logos on Matrix rain
 
 - All seven themes were checked on the connected phone with both Matrix rain
